@@ -1,0 +1,32 @@
+# Changelog — Clova Xiaozhi Edition
+
+All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
+
+## [1.0.0] — 2026-12-10 (Stable Public Release)
+
+### Core Firmware (`core-firmware/`)
+- **Public-First Xiaozhi/Tenclass Architecture:** Defaults to standard Xiaozhi (`https://api.tenclass.net/xiaozhi/ota/` & `wss://api.tenclass.net/xiaozhi/v1/`) with per-device unique MAC (`Device-Id`) and UUIDv4 (`Client-Id`). Zero hardcoded private credentials, domains, or device identities.
+- **Cold-Boot Clock Sync Fix (SNTP + Plain HTTP):** Replaced HTTPS-only clock bootstrap with native Go SNTP (UDP 123: Cloudflare, Google, pool.ntp.org, Aliyun) + plain HTTP `Date:` header fallback, eliminating the cold-boot `2015-01-01` vs TLS x509 deadlock.
+- **Simultaneous Multi-Device Session Finalization & History Fix:**
+  - Fixed `endSessionWithGoodbye()` race condition that could close the WebSocket mid-TTS before `TTS:stop` completed; added a 3.5s server-STT confirmation grace window after 8s local timeout and an explicit `StateGoodbye` guard before closing.
+  - Added explicit `{"type":"goodbye","session_id":"..."}` finalization frame (with 150ms flush) prior to WebSocket `CloseNormalClosure`.
+  - Added secret-free handshake/session audit logging (`Device-Id`, `Client-Id`, `Serial-Number`, masked token SHA256 digest, and server `session_id`).
+  - Verified live with two Clova ON+ units online simultaneously: independent Xiaozhi Console agents each record complete Chat History including MCP tool calls.
+- **Rain/Noise-Robust DSP Speech VAD & Independent Idle Timer:**
+  - Added 300–3000 Hz vocal formant bandpass (`VoiceRMS`), >3000 Hz hiss residual (`HighRMS`), and Zero-Crossing Rate (`ZCR`) speech-vs-noise classification with adaptive `voiceFloor` (`25..1000`, active in `STANDBY`, `FOLLOWUP`, and pre-speech `LISTENING`).
+  - Preserves high sensitivity to quiet human speech in quiet rooms while rejecting broadband rain/fan/ambient noise and speaker echo tails (`450ms` speaker guard + `300ms` follow-up entry guard + `240ms` sustained voiced onset with `360ms` pre-roll).
+  - Decoupled the 30-second session idle timer (`lastValidActivityNs`) from empty/noise triggers so ambient noise never resets idle timeout.
+- **MCP-Safe Progress Watchdog:**
+  - Split `StateProcessing` watchdog into 3.5s no-speech grace, 5.5s zero-STT rain/noise fast exit, and 40s progress-based watchdog (`lastServerProgressNs` refreshed on `stt`, `mcp`, and `llm` events) so long MCP tool calls (e.g., news, weather, media lookup) never time out prematurely.
+- **Hardware & Audio Stack Preserved:**
+  - Local `microWakeWord` v2 (`kws_stdin` + `alexa.tflite`), native Tenclass `greet.raw` / `goodbye.raw` volume-synchronized playback, physical buttons (`O` single/double-click, Vol+/-, Mute, BT hold-debounce), RGB LEDs, and Bluetooth A2DP speaker mode with locked LADSPA EQ preset (`125Hz:+9.5dB, 80Hz:+3.8dB, 7.5kHz:+1.8dB, Makeup:+3.0dB`).
+  - Static ARM64 `O_RDONLY` `clova-nand-tool` for zero-write NAND inspection and verified ECC + RAW+OOB backup (`mtd0`–`mtd3`).
+
+### Windows Installer (`windows-installer/`)
+- Native 64-bit Windows 10/11 GUI executable (`ClovaXiaozhiInstaller.exe`) with zero Python/WSL/libusb dependencies.
+- Pure Go `winusb.dll` + `setupapi.dll` backend with explicit `OVERLAPPED` I/O, 4096-byte aligned bulk transfers, 120s U-Boot catch loop, PnP initialization race retry, and automatic DTB verify-retry + USB `DATA0/DATA1` toggle resync (verified on real Windows hardware).
+- Backend-enforced mandatory SHA256-verified original NAND backup prior to Fresh Install, non-overwriting reuse of verified backups, `Test RAM Boot Only` (0 bytes written to NAND), `Update Firmware` with automatic config checkpoint, `Configure Only`, and `Restore Original Firmware` protecting `mtd0`/`mtd2`/`mtd3`.
+- Permanent **LAN Discovery & Status/Activation Panel** (`Deteksi Clova di LAN` + `Cek Status & Aktivasi`) supporting direct Tenclass OTA 6-digit activation code lookup and live runtime diagnostics over authorized key-only SSH.
+
+### Optional Integrations (`optional-integrations/genius-v3/`)
+- Separated Genius V3 Device Plane & MCP bridge configuration as an opt-in module (`config.genius.example.json`, `register_clova_genius_bridge.sh`), completely decoupled from the public core firmware.

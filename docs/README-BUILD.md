@@ -18,12 +18,10 @@ Client Xiaozhi AI (kompatibel Tenclass) khusus **NAVER Clova ON+ (`axg_s420_v03`
   - **Tahan tombol fisik Bluetooth (`111`) ~0,5–1 detik** atau ucapkan **"Alexa, aktifkan bluetooth"** / **"Alexa, matikan bluetooth"** (`self.bluetooth.set_mode`).
   - Preset EQ LADSPA terkunci di `/opt/bt/etc/alsa-bt.conf` (`clova_bt_eq.so`): **Low-Shelf 125 Hz `+9.5 dB`**, **Kick-Punch 80 Hz `+3.8 dB`**, **Treble 7.5 kHz `+1.8 dB`**, **Makeup Gain `+3.0 dB`** + subsonic HPF 45 Hz & soft-limiter.
   - Saat mode BT aktif, wake word `"Alexa"` & tombol `O` tetap aktif (otomatis `pause-audio` saat percakapan suara, lalu `resume-audio` jika tetap di mode BT, atau otomatis keluar BT jika diminta memutar musik/radio Genius).
-- **Integrasi Ekosistem Genius V3 (Perangkat ke-3 berdampingan dengan Minji & K10):**
-  - **Device Plane (`genius_plane.go`):** Koneksi persisten `wss://genius.minjiai.my.id/device/ws` (berjalan di rumah via LAN `auto` maupun di luar rumah via Cloudflare Tunnel), terdaftar sebagai `clova-on-plus` dengan `heartbeat` 30 dtk.
+- **Integrasi Device Plane Opsional (`device_plane.go`):** Nonaktif secara default (mode standar `xiaozhi.me`). Jika dikonfigurasi melalui `device_plane_ws_url` di `/etc/xiaozhi/config.json`, mendukung koneksi WebSocket persisten (mis. `wss://YOUR-DEVICE-PLANE.example/device/ws`) untuk pemutaran radio/musik/playlist jarak jauh.
   - **Media Streaming & Mixer (`ogg_media.go`):** Demuxer Ogg/Opus murni Go → `/usr/bin/opus2pcm` → **AudioMixer 2-kanal** dengan K10-style **audio ducking** (`100%` normal → `12%` saat AI bicara → `0%` pause saat mendengar/follow-up → otomatis resume ke `100%` saat selesai), mendukung musik, radio live (`?live=1`), playlist auto-advance, pause, resume, stop, next, dan alarm.
-  - **On-Device MCP (`device_mcp.go`):** Mengekspos 7 physical tools ke Tenclass (`self.audio_speaker.set_volume`, `self.audio_speaker.adjust_volume`, `self.bluetooth.set_mode`, `self.media.pause`, `self.media.resume`, `self.media.stop`, `self.get_device_status`) tanpa mengirim katalog server ke perangkat.
-  - **Server-Side Genius V3 MCP Bridge:** Menggunakan unit template eksisting `genius-v3-bridge@clova` via `register_clova_genius_bridge.sh` (tanpa server MCP baru dan tanpa menyentuh Minji/K10).
-  - Source & builder `/opt/bt`: `../clova-bt-build/{src/brcm_hci_attach.go,build_opt_bt.py,stage-bt/opt/bt/bin/clova-bt-ctl}`.
+  - **On-Device MCP (`device_mcp.go`):** Mengekspos 7 physical tools ke Tenclass (`self.audio_speaker.set_volume`, `self.audio_speaker.adjust_volume`, `self.bluetooth.set_mode`, `self.media.pause`, `self.media.resume`, `self.media.stop`, `self.get_device_status`).
+  - **Integrasi Opsional Genius V3:** Dipisahkan sepenuhnya ke `optional-integrations/genius-v3/`.
 
 ---
 
@@ -77,28 +75,26 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
 
 ---
 
-## Cara Deploy ke Clova via Wi-Fi SSH (`192.168.1.30`)
+## Cara Deploy Manual via SSH Maintenance Opsional (`<CLOVA_IP>`)
 
-> **Penting:** Selalu buat checkpoint sebelum mengubah binary atau skrip pada Clova. Gunakan key proyek khusus (jangan menyentuh `~/.ssh/*`).
+> **Penting:** SSH maintenance bersifat **opsional** (nonaktif secara default). Untuk pembaruan aman tanpa menghapus konfigurasi pengguna, gunakan fitur **Update Firmware** pada `ClovaXiaozhiInstaller.exe`.
 
 ```bash
-BOOT="/home/minji/Clova-Genius/dot-audit-20261209/nfs-ramboot"
-KEY="$BOOT/clova-wifi-ssh/clova_wifi_ed25519"
-KH="$BOOT/clova-wifi-ssh/clova-wifi.known_hosts"
-SSH_OPTS="-i $KEY -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$KH"
+CLOVA_IP="<CLOVA_IP>"
+SSH_OPTS="-i /path/to/your_ed25519_key -o IdentitiesOnly=yes"
 
 # 1. Deploy binary baru secara atomik
-ssh $SSH_OPTS root@192.168.1.30 'cat > /usr/local/bin/clova-xiaozhi-v2.new && chmod 755 /usr/local/bin/clova-xiaozhi-v2.new && mv /usr/local/bin/clova-xiaozhi-v2.new /usr/local/bin/clova-xiaozhi-v2' \
-  < "$BOOT/clova-v2-build/clova-xiaozhi-v2"
+ssh $SSH_OPTS root@${CLOVA_IP} 'cat > /usr/local/bin/clova-xiaozhi-v2.new && chmod 755 /usr/local/bin/clova-xiaozhi-v2.new && mv /usr/local/bin/clova-xiaozhi-v2.new /usr/local/bin/clova-xiaozhi-v2' \
+  < ./clova-xiaozhi-v2
 
 # 2. Deploy audio sapaan (opsional jika berubah)
-ssh $SSH_OPTS root@192.168.1.30 'mkdir -p /opt/xiaozhi/sounds && cat > /opt/xiaozhi/sounds/greet.raw.new && mv /opt/xiaozhi/sounds/greet.raw.new /opt/xiaozhi/sounds/greet.raw' \
-  < "$BOOT/clova-v2-build/sounds-tenclass/greet.raw"
-ssh $SSH_OPTS root@192.168.1.30 'cat > /opt/xiaozhi/sounds/goodbye.raw.new && mv /opt/xiaozhi/sounds/goodbye.raw.new /opt/xiaozhi/sounds/goodbye.raw' \
-  < "$BOOT/clova-v2-build/sounds-tenclass/goodbye.raw"
+ssh $SSH_OPTS root@${CLOVA_IP} 'mkdir -p /opt/xiaozhi/sounds && cat > /opt/xiaozhi/sounds/greet.raw.new && mv /opt/xiaozhi/sounds/greet.raw.new /opt/xiaozhi/sounds/greet.raw' \
+  < ./sounds-tenclass/greet.raw
+ssh $SSH_OPTS root@${CLOVA_IP} 'cat > /opt/xiaozhi/sounds/goodbye.raw.new && mv /opt/xiaozhi/sounds/goodbye.raw.new /opt/xiaozhi/sounds/goodbye.raw' \
+  < ./sounds-tenclass/goodbye.raw
 
 # 3. Sync NAND UBIFS dan restart layanan Xiaozhi
-ssh $SSH_OPTS root@192.168.1.30 'sync && /etc/init.d/S99xiaozhi restart'
+ssh $SSH_OPTS root@${CLOVA_IP} 'sync && /etc/init.d/S99xiaozhi restart'
 ```
 
 ---

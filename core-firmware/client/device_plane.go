@@ -13,7 +13,10 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-const defaultGeniusDeviceWS = "wss://genius.minjiai.my.id/device/ws"
+// Optional Device Plane client (disabled by default in Clova Xiaozhi Edition v1.0).
+// Connects ONLY when device_plane_ws_url is explicitly configured in /etc/xiaozhi/config.json
+// or via CLOVA_DEVICE_PLANE_WS_URL / GENIUS_DEVICE_WS_URL environment variables.
+const defaultDevicePlaneWS = ""
 
 type GeniusPlaneClient struct {
 	app      *ClovaApp
@@ -26,12 +29,27 @@ type GeniusPlaneClient struct {
 	writeMu sync.Mutex
 }
 
-func NewGeniusPlaneClient(app *ClovaApp) *GeniusPlaneClient {
-	u := strings.TrimSpace(os.Getenv("GENIUS_DEVICE_WS_URL"))
+func NewGeniusPlaneClient(app *ClovaApp, cfg *ClovaConfig) *GeniusPlaneClient {
+	u := strings.TrimSpace(os.Getenv("CLOVA_DEVICE_PLANE_WS_URL"))
 	if u == "" {
-		u = defaultGeniusDeviceWS
+		u = strings.TrimSpace(os.Getenv("GENIUS_DEVICE_WS_URL"))
 	}
-	name := strings.TrimSpace(os.Getenv("GENIUS_DEVICE_NAME"))
+	if u == "" && cfg != nil {
+		u = strings.TrimSpace(cfg.DevicePlaneWSURL)
+	}
+	if u == "" && cfg != nil {
+		u = strings.TrimSpace(cfg.GeniusWSURL)
+	}
+	if u == "" {
+		u = defaultDevicePlaneWS
+	}
+	name := strings.TrimSpace(os.Getenv("CLOVA_DEVICE_NAME"))
+	if name == "" {
+		name = strings.TrimSpace(os.Getenv("GENIUS_DEVICE_NAME"))
+	}
+	if name == "" && cfg != nil {
+		name = strings.TrimSpace(cfg.DeviceName)
+	}
 	if name == "" {
 		name = "clova-on-plus"
 	}
@@ -43,16 +61,27 @@ func NewGeniusPlaneClient(app *ClovaApp) *GeniusPlaneClient {
 	}
 }
 
+func (g *GeniusPlaneClient) Enabled() bool {
+	return g != nil && strings.TrimSpace(g.wsURL) != ""
+}
+
 func (g *GeniusPlaneClient) Start(ctx context.Context) {
+	if !g.Enabled() {
+		fmt.Println("[CORE] Optional Device Plane nonaktif (mode standar Xiaozhi / xiaozhi.me)")
+		return
+	}
 	go g.runLoop(ctx)
 }
 
 func (g *GeniusPlaneClient) sendJSON(msg map[string]any) error {
+	if !g.Enabled() {
+		return nil
+	}
 	g.mu.Lock()
 	c := g.conn
 	g.mu.Unlock()
 	if c == nil {
-		return fmt.Errorf("genius plane disconnected")
+		return fmt.Errorf("device plane disconnected")
 	}
 	g.writeMu.Lock()
 	defer g.writeMu.Unlock()
@@ -61,6 +90,9 @@ func (g *GeniusPlaneClient) sendJSON(msg map[string]any) error {
 }
 
 func (g *GeniusPlaneClient) SendPlaybackEvent(state, url, title, kind, errMsg string) {
+	if !g.Enabled() {
+		return
+	}
 	data := map[string]any{
 		"state": state,
 	}

@@ -46,10 +46,6 @@ ensure_wifi() {
     sleep 3
   fi
 
-  if grep -q '"wifi_ssid"' /etc/xiaozhi/config.json 2>/dev/null; then
-    return 0
-  fi
-
   if [ -d /sys/class/net/wlan0 ] && [ -f /etc/xiaozhi/wpa_clova.conf ] && ! wlan_has_ip; then
     killall -9 hostapd wpa_supplicant dnsmasq dhcpcd udhcpc udhcpd 2>/dev/null || true
     sleep 1

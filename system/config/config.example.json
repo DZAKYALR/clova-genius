@@ -1,5 +1,0 @@
-{
-  "ota_url": "https://api.tenclass.net/xiaozhi/ota/",
-  "genius_device_ws_url": "wss://genius.minjiai.my.id/device/ws",
-  "device_name": "clova-on-plus"
-}

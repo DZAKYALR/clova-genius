@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -11,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -85,6 +88,10 @@ type OTAResponse struct {
 		URL   string `json:"url"`
 		Token string `json:"token"`
 	} `json:"websocket"`
+	MQTT struct {
+		Endpoint string `json:"endpoint"`
+		ClientID string `json:"client_id"`
+	} `json:"mqtt"`
 	Activation struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
@@ -92,6 +99,14 @@ type OTAResponse struct {
 	ServerTime struct {
 		Timestamp int64 `json:"timestamp"`
 	} `json:"server_time"`
+}
+
+func tokenDigest(tok string) string {
+	if tok == "" {
+		return "empty"
+	}
+	sum := sha256.Sum256([]byte(tok))
+	return fmt.Sprintf("len=%d sha256=%x", len(tok), sum[:6])
 }
 
 // ---------- LED Helper ----------
@@ -366,17 +381,35 @@ func (p *AudioPlayer) RecentlyPlayed(d time.Duration) bool {
 	return time.Since(time.Unix(0, last)) < d
 }
 
-// ---------- DC Blocker + Gain ----------
+// ---------- DC Blocker + Gain + Speech/Noise DSP Analyzer ----------
 
-type DCBlocker struct {
-	prevIn  float64
-	prevOut float64
-	gain    float64
+type FrameMetrics struct {
+	TotalRMS   float64
+	VoiceRMS   float64 // 300-3000 Hz vocal formant band RMS
+	HighRMS    float64 // >3000 Hz hiss/rain band RMS
+	VoiceRatio float64 // VoiceRMS / (TotalRMS + 1)
+	HighRatio  float64 // HighRMS / (VoiceRMS + 1)
+	ZCR        float64 // Zero-crossing rate (0.0..1.0)
 }
 
-func (d *DCBlocker) Process(in []byte, out []byte) float64 {
+type DCBlocker struct {
+	prevIn   float64
+	prevOut  float64
+	gain     float64
+	hpPrevIn float64
+	hpPrevY  float64
+	lpPrevY  float64
+}
+
+func (d *DCBlocker) Process(in []byte, out []byte) FrameMetrics {
+	const (
+		hpAlpha = 0.8946 // 300 Hz high-pass @ 16 kHz
+		lpAlpha = 0.5409 // 3000 Hz low-pass @ 16 kHz
+	)
 	n := len(in) / 2
-	var sumSq float64
+	var sumSq, voiceSq, highSq float64
+	var prevSign bool
+	var crossings int
 	for i := 0; i < n; i++ {
 		x := float64(int16(binary.LittleEndian.Uint16(in[i*2 : i*2+2])))
 		y := x - d.prevIn + dcAlpha*d.prevOut
@@ -390,12 +423,84 @@ func (d *DCBlocker) Process(in []byte, out []byte) float64 {
 		}
 		s := int16(math.Round(scaled))
 		binary.LittleEndian.PutUint16(out[i*2:i*2+2], uint16(s))
-		sumSq += float64(s) * float64(s)
+		sf := float64(s)
+		sumSq += sf * sf
+
+		// 300-3000 Hz voice formant bandpass & >3000 Hz hiss/rain residual
+		hp := hpAlpha * (d.hpPrevY + sf - d.hpPrevIn)
+		d.hpPrevIn = sf
+		d.hpPrevY = hp
+		bp := d.lpPrevY + lpAlpha*(hp-d.lpPrevY)
+		d.lpPrevY = bp
+		hi := hp - bp
+		voiceSq += bp * bp
+		highSq += hi * hi
+
+		sign := s >= 0
+		if i > 0 && sign != prevSign {
+			crossings++
+		}
+		prevSign = sign
 	}
-	return math.Sqrt(sumSq / float64(n))
+	tot := math.Sqrt(sumSq / float64(n))
+	vrms := math.Sqrt(voiceSq / float64(n))
+	hrms := math.Sqrt(highSq / float64(n))
+	zcr := 0.0
+	if n > 1 {
+		zcr = float64(crossings) / float64(n-1)
+	}
+	return FrameMetrics{
+		TotalRMS:   tot,
+		VoiceRMS:   vrms,
+		HighRMS:    hrms,
+		VoiceRatio: vrms / (tot + 1.0),
+		HighRatio:  hrms / (vrms + 1.0),
+		ZCR:        zcr,
+	}
 }
 
-// ---------- Identity & OTA ----------
+// ---------- Config, Identity & OTA ----------
+
+type ClovaConfig struct {
+	OTAURL           string `json:"ota_url,omitempty"`
+	WSURL            string `json:"ws_url,omitempty"`
+	DevicePlaneWSURL string `json:"device_plane_ws_url,omitempty"`
+	GeniusWSURL      string `json:"genius_device_ws_url,omitempty"`
+	DeviceName       string `json:"device_name,omitempty"`
+	MCPEndpoint      string `json:"mcp_endpoint,omitempty"`
+}
+
+func loadClovaConfig() *ClovaConfig {
+	cfg := &ClovaConfig{
+		OTAURL:     otaURL,
+		DeviceName: "clova-on-plus",
+	}
+	if b, err := os.ReadFile("/etc/xiaozhi/config.json"); err == nil {
+		var parsed ClovaConfig
+		if json.Unmarshal(b, &parsed) == nil {
+			if strings.TrimSpace(parsed.OTAURL) != "" {
+				cfg.OTAURL = strings.TrimSpace(parsed.OTAURL)
+			}
+			cfg.WSURL = strings.TrimSpace(parsed.WSURL)
+			cfg.DevicePlaneWSURL = strings.TrimSpace(parsed.DevicePlaneWSURL)
+			cfg.GeniusWSURL = strings.TrimSpace(parsed.GeniusWSURL)
+			if strings.TrimSpace(parsed.DeviceName) != "" {
+				cfg.DeviceName = strings.TrimSpace(parsed.DeviceName)
+			}
+			cfg.MCPEndpoint = strings.TrimSpace(parsed.MCPEndpoint)
+		}
+	}
+	return cfg
+}
+
+func generateUUIDv4() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
+		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
 
 func readDeviceID(iface string) string {
 	if b, err := os.ReadFile("/etc/xiaozhi/device_id"); err == nil {
@@ -405,6 +510,8 @@ func readDeviceID(iface string) string {
 	}
 	if b, err := os.ReadFile(filepath.Join("/sys/class/net", iface, "address")); err == nil {
 		if s := strings.ToLower(strings.TrimSpace(string(b))); len(s) == 17 {
+			_ = os.MkdirAll("/etc/xiaozhi", 0755)
+			_ = os.WriteFile("/etc/xiaozhi/device_id", []byte(s+"\n"), 0644)
 			return s
 		}
 	}
@@ -419,25 +526,106 @@ func readClientID() string {
 			}
 		}
 	}
-	return "clova-on-default"
+	u := generateUUIDv4()
+	_ = os.MkdirAll("/etc/xiaozhi", 0755)
+	_ = os.WriteFile("/etc/xiaozhi/client-id", []byte(u+"\n"), 0644)
+	return u
 }
 
-func syncClockHTTP() {
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Head("https://api.tenclass.net/xiaozhi/ota/")
-	if err != nil {
-		return
+func applySystemClock(t time.Time, source string) bool {
+	utc := t.UTC()
+	if utc.Year() < 2025 || utc.Year() > 2045 {
+		return false
 	}
-	_ = resp.Body.Close()
-	if hdr := resp.Header.Get("Date"); hdr != "" {
-		if t, err := http.ParseTime(hdr); err == nil {
-			_ = exec.Command("date", "-u", "-s", t.UTC().Format("2006-01-02 15:04:05")).Run()
-			fmt.Printf("[TIME] Jam disinkronkan via HTTP: %s UTC\n", t.UTC().Format("2006-01-02 15:04:05"))
+	tv := syscall.Timeval{Sec: utc.Unix(), Usec: int64(utc.Nanosecond() / 1000)}
+	if err := syscall.Settimeofday(&tv); err != nil {
+		_ = exec.Command("date", "-u", "-s", utc.Format("2006-01-02 15:04:05")).Run()
+	}
+	fmt.Printf("[TIME] Jam disinkronkan via %s: %s UTC\n", source, utc.Format("2006-01-02 15:04:05"))
+	return true
+}
+
+func querySNTP(server string) (time.Time, error) {
+	conn, err := net.DialTimeout("udp4", server, 2500*time.Millisecond)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(2500 * time.Millisecond))
+
+	var req [48]byte
+	req[0] = 0x1B // LI=0, VN=3, Mode=3 (Client)
+	if _, err := conn.Write(req[:]); err != nil {
+		return time.Time{}, err
+	}
+	var resp [48]byte
+	n, err := conn.Read(resp[:])
+	if err != nil || n < 48 {
+		if err == nil {
+			err = fmt.Errorf("short NTP reply (%dB)", n)
+		}
+		return time.Time{}, err
+	}
+	const ntpEpochOffset = 2208988800
+	secs := uint64(binary.BigEndian.Uint32(resp[40:44]))
+	if secs < ntpEpochOffset {
+		return time.Time{}, fmt.Errorf("invalid NTP timestamp")
+	}
+	frac := uint64(binary.BigEndian.Uint32(resp[44:48]))
+	nsec := (frac * 1e9) >> 32
+	return time.Unix(int64(secs-ntpEpochOffset), int64(nsec)).UTC(), nil
+}
+
+func syncClockHTTP(endpoint string) {
+	// Tier 1: Standard SNTP (UDP 123) — solves cold-boot 2015-01-01 / TLS x509 chicken-and-egg deadlock
+	ntpServers := []string{
+		"time.cloudflare.com:123",
+		"time.google.com:123",
+		"pool.ntp.org:123",
+		"ntp.aliyun.com:123",
+	}
+	for _, srv := range ntpServers {
+		if t, err := querySNTP(srv); err == nil {
+			if applySystemClock(t, "SNTP "+srv) {
+				return
+			}
 		}
 	}
+
+	// Tier 2: Plain HTTP Date header fallback (for networks blocking UDP 123; no credentials sent)
+	httpClient := &http.Client{
+		Timeout: 4 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	httpProbes := []string{
+		"http://connectivitycheck.gstatic.com/generate_204",
+		"http://captive.apple.com/hotspot-detect.html",
+		"http://api.tenclass.net/xiaozhi/ota/",
+	}
+	for _, u := range httpProbes {
+		resp, err := httpClient.Head(u)
+		if err != nil {
+			continue
+		}
+		hdr := resp.Header.Get("Date")
+		_ = resp.Body.Close()
+		if hdr != "" {
+			if t, err := http.ParseTime(hdr); err == nil {
+				if applySystemClock(t, "HTTP "+u) {
+					return
+				}
+			}
+		}
+	}
+	fmt.Printf("[TIME] Peringatan: sinkronisasi jam gagal (waktu lokal saat ini: %s UTC)\n", time.Now().UTC().Format("2006-01-02 15:04:05"))
 }
 
-func checkOTA(deviceID, clientID string) (*OTAResponse, error) {
+func checkOTA(endpoint, deviceID, clientID string) (*OTAResponse, error) {
+	if endpoint == "" {
+		endpoint = otaURL
+	}
 	serial := "CLOVA-" + strings.ToUpper(strings.ReplaceAll(deviceID, ":", ""))
 	payload := map[string]any{
 		"version":         2,
@@ -456,7 +644,7 @@ func checkOTA(deviceID, clientID string) (*OTAResponse, error) {
 		},
 	}
 	body, _ := json.Marshal(payload)
-	req, err := http.NewRequest("POST", otaURL, bytes.NewReader(body))
+	req, err := http.NewRequest("POST", endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -494,6 +682,7 @@ func checkOTA(deviceID, clientID string) (*OTAResponse, error) {
 
 type ClovaApp struct {
 	iface     string
+	otaURL    string
 	deviceID  string
 	clientID  string
 	wsURL     string
@@ -520,12 +709,18 @@ type ClovaApp struct {
 	wsCancel  context.CancelFunc
 
 	// Session timing & counters
-	stateSinceNs atomic.Int64
-	turnsInSess  atomic.Int32
+	stateSinceNs          atomic.Int64
+	lastValidActivityNs   atomic.Int64
+	lastServerProgressNs  atomic.Int64
+	consecutiveEmptyTurns atomic.Int32
+	turnsInSess           atomic.Int32
+	noSpeechGrace         atomic.Bool
+	sttInTurn             atomic.Bool
 
 	// Settings
-	idleStandbySec int
-	wakeWaitMs     int
+	idleStandbySec        int
+	processingWatchdogSec int
+	wakeWaitMs            int
 	silenceMs      int
 	maxUtteranceMs int
 	micGain        float64
@@ -752,6 +947,42 @@ func (a *ClovaApp) setState(st State) {
 	}
 }
 
+func (a *ClovaApp) touchValidActivity() {
+	now := time.Now().UnixNano()
+	a.lastValidActivityNs.Store(now)
+	a.lastServerProgressNs.Store(now)
+	a.consecutiveEmptyTurns.Store(0)
+}
+
+func (a *ClovaApp) touchServerProgress() {
+	a.lastServerProgressNs.Store(time.Now().UnixNano())
+}
+
+func (a *ClovaApp) elapsedSinceServerProgress() time.Duration {
+	st := a.stateSinceNs.Load()
+	sp := a.lastServerProgressNs.Load()
+	if sp > st {
+		return time.Since(time.Unix(0, sp))
+	}
+	return time.Since(time.Unix(0, st))
+}
+
+func (a *ClovaApp) currentIdleLimitSec() int {
+	idleLimit := a.idleStandbySec
+	if a.media.IsInterruptPaused() && idleLimit > 10 {
+		idleLimit = 10
+	}
+	return idleLimit
+}
+
+func (a *ClovaApp) idleSinceValidActivity() time.Duration {
+	ts := a.lastValidActivityNs.Load()
+	if ts == 0 {
+		return time.Since(time.Unix(0, a.stateSinceNs.Load()))
+	}
+	return time.Since(time.Unix(0, ts))
+}
+
 func (a *ClovaApp) sendWSJSON(msg map[string]any) error {
 	a.wsMu.Lock()
 	conn := a.wsConn
@@ -786,6 +1017,7 @@ func (a *ClovaApp) closeWS() {
 	a.wsMu.Lock()
 	conn := a.wsConn
 	cancel := a.wsCancel
+	sid := a.sessionID
 	a.wsConn = nil
 	a.sessionID = ""
 	a.wsCancel = nil
@@ -796,11 +1028,19 @@ func (a *ClovaApp) closeWS() {
 	}
 	if conn != nil {
 		a.wsWriteMu.Lock()
+		if sid != "" {
+			_ = conn.SetWriteDeadline(time.Now().Add(1 * time.Second))
+			_ = conn.WriteJSON(map[string]any{
+				"type":       "goodbye",
+				"session_id": sid,
+			})
+			time.Sleep(150 * time.Millisecond)
+		}
 		_ = conn.SetWriteDeadline(time.Now().Add(1 * time.Second))
 		_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "standby"))
 		_ = conn.Close()
 		a.wsWriteMu.Unlock()
-		fmt.Println("[WS] Koneksi ditutup bersih (standby)")
+		fmt.Printf("[WS] Koneksi ditutup bersih (standby, session_id=%s)\n", sid)
 	}
 }
 
@@ -826,7 +1066,7 @@ func (a *ClovaApp) ensureWSConnected() error {
 	if err != nil {
 		// Refresh OTA token once on auth failure
 		if resp != nil && (resp.StatusCode == 401 || resp.StatusCode == 403) {
-			if ota, oerr := checkOTA(a.deviceID, a.clientID); oerr == nil && ota.WebSocket.URL != "" {
+			if ota, oerr := checkOTA(a.otaURL, a.deviceID, a.clientID); oerr == nil && ota.WebSocket.URL != "" {
 				a.wsURL = ota.WebSocket.URL
 				a.wsToken = ota.WebSocket.Token
 				if a.wsToken != "" {
@@ -888,7 +1128,8 @@ func (a *ClovaApp) ensureWSConnected() error {
 	a.wsCancel = cancel
 	a.wsMu.Unlock()
 
-	fmt.Printf("[WS] Handshake OK on-demand (%dms)\n", time.Since(t0).Milliseconds())
+	fmt.Printf("[WS] Handshake OK on-demand (%dms) device=%s client=%s session_id=%s token=(%s)\n",
+		time.Since(t0).Milliseconds(), a.deviceID, a.clientID, sid, tokenDigest(a.wsToken))
 
 	// Keepalive Ping loop (every 20s while active session is open)
 	go func(c *websocket.Conn, cx context.Context) {
@@ -922,6 +1163,7 @@ func (a *ClovaApp) wsReadLoop(conn *websocket.Conn) {
 		if err != nil {
 			a.wsMu.Lock()
 			isCurrent := (a.wsConn == conn)
+			closedSID := a.sessionID
 			if isCurrent {
 				a.wsConn = nil
 				a.sessionID = ""
@@ -934,7 +1176,7 @@ func (a *ClovaApp) wsReadLoop(conn *websocket.Conn) {
 			if isCurrent {
 				st := a.State()
 				if st != StateStandby && st != StateGoodbye && st != StateBluetooth && st != StateMediaPlaying {
-					fmt.Printf("[WS] Koneksi selesai/terputus saat %s -> kembali idle\n", st)
+					fmt.Printf("[WS] Koneksi selesai/terputus saat %s (session_id=%s, err=%v) -> kembali idle\n", st, closedSID, err)
 					a.player.StopStream()
 					a.returnToIdleState()
 				}
@@ -962,20 +1204,29 @@ func (a *ClovaApp) wsReadLoop(conn *websocket.Conn) {
 		case "stt":
 			text, _ := m["text"].(string)
 			fmt.Printf("[ANDA (STT)] %s\n", text)
+			if strings.TrimSpace(text) != "" {
+				a.sttInTurn.Store(true)
+				a.noSpeechGrace.Store(false)
+				a.touchValidActivity()
+			}
 			if a.State() == StateListening {
 				a.setState(StateProcessing)
 			}
 		case "llm":
 			emo, _ := m["emotion"].(string)
 			txt, _ := m["text"].(string)
+			a.touchServerProgress()
 			fmt.Printf("[XIAOZHI (LLM)] %s %s\n", emo, txt)
 		case "mcp":
+			a.touchServerProgress()
 			go a.handleDeviceMCP(m["payload"])
 		case "tts":
 			state, _ := m["state"].(string)
 			switch state {
 			case "start":
 				opusFrames = 0
+				a.noSpeechGrace.Store(false)
+				a.sttInTurn.Store(true)
 				a.turnsInSess.Add(1)
 				a.setState(StateSpeaking)
 				_ = a.player.StartStream()
@@ -1001,19 +1252,27 @@ func (a *ClovaApp) wsReadLoop(conn *websocket.Conn) {
 				// Wait 450ms echo guard after speaker finishes draining before opening follow-up
 				time.Sleep(450 * time.Millisecond)
 				if a.State() == StateSpeaking {
+					a.touchValidActivity()
 					a.setState(StateFollowUp)
 				}
 			}
 		case "goodbye":
-			fmt.Println("[WS] Server mengirim goodbye")
+			gsid, _ := m["session_id"].(string)
+			fmt.Printf("[WS] Server mengirim goodbye (session_id=%s)\n", gsid)
 			a.player.StopStream()
 			a.closeWS()
 			a.returnToIdleState()
+		default:
+			if typ != "" {
+				fmt.Printf("[WS] Pesan server lain: type=%s\n", typ)
+			}
 		}
 	}
 }
 
 func (a *ClovaApp) beginListening(reason string, preRoll [][]byte) {
+	a.noSpeechGrace.Store(false)
+	a.sttInTurn.Store(false)
 	if err := a.sendWSJSON(map[string]any{
 		"type":  "listen",
 		"state": "start",
@@ -1048,6 +1307,7 @@ func (a *ClovaApp) startSession(withGreeting bool, reason string) {
 		a.player.mixer.SetSuspended(false)
 	}
 	a.turnsInSess.Store(0)
+	a.touchValidActivity()
 	a.setState(StateGreeting)
 
 	// Connect WebSocket on-demand IN PARALLEL with instant greeting audio!
@@ -1081,7 +1341,7 @@ func (a *ClovaApp) startSession(withGreeting bool, reason string) {
 
 func (a *ClovaApp) endSessionWithGoodbye(reason string) {
 	st := a.State()
-	if st == StateStandby || st == StateGoodbye || st == StateBluetooth || st == StateMediaPlaying {
+	if st == StateStandby || st == StateGoodbye || st == StateBluetooth || st == StateMediaPlaying || st == StateSpeaking {
 		return
 	}
 	if !a.goodbyeLock.CompareAndSwap(false, true) {
@@ -1103,9 +1363,17 @@ func (a *ClovaApp) endSessionWithGoodbye(reason string) {
 	} else {
 		a.player.PlayPip(660, 440, 80)
 	}
+	// CRITICAL GUARD: if server responded (TTS:start -> StateSpeaking) while goodbye played,
+	// NEVER kill the active WebSocket mid-TTS!
+	if cur := a.State(); cur != StateGoodbye {
+		fmt.Printf("[CONV] Batalkan closeWS goodbye karena state aktif berubah ke %s\n", cur)
+		return
+	}
 	a.closeWS()
 	time.Sleep(250 * time.Millisecond)
-	a.returnToIdleState()
+	if a.State() == StateGoodbye {
+		a.returnToIdleState()
+	}
 }
 
 func (a *ClovaApp) ensureExitBluetoothForGenius() {
@@ -1259,6 +1527,7 @@ func (a *ClovaApp) startButtonListener() {
 				a.beginListening("button_interrupt", nil)
 			} else if st == StateFollowUp {
 				fmt.Println("[BTN] Tombol 'o' (single-click) -> Lanjut mendengar")
+				a.touchValidActivity()
 				a.beginListening("button_followup", nil)
 			} else if st == StateListening {
 				// Guard against accidental quick tap right after entering listening
@@ -1488,6 +1757,7 @@ func (a *ClovaApp) runMicLoop() error {
 
 	var frameCount int64
 	noiseFloor := 70.0
+	voiceFloor := 55.0
 	voiceFrames := 0
 	listenFrames := 0
 	listenSpeechFrames := 0
@@ -1502,7 +1772,8 @@ func (a *ClovaApp) runMicLoop() error {
 		if _, err := io.ReadFull(arecOut, rawFrame); err != nil {
 			return fmt.Errorf("arecord ReadFull: %w", err)
 		}
-		rms := blocker.Process(rawFrame, cleanFrame)
+		fm := blocker.Process(rawFrame, cleanFrame)
+		rms := fm.TotalRMS
 		frameCount++
 
 		// Ignore first 1.5s (25 frames) after startup so PDM hardware DC transient settles completely
@@ -1536,25 +1807,55 @@ func (a *ClovaApp) runMicLoop() error {
 			}
 		}
 
-		if a.micMuted.Load() || a.player.RecentlyPlayed(350*time.Millisecond) {
+		if a.micMuted.Load() || a.player.RecentlyPlayed(450*time.Millisecond) {
 			voiceFrames = 0
 			continue
 		}
 
-		// Compute robust speech threshold (clamped noise floor so it NEVER blows up)
-		speechThresh := math.Max(280.0, noiseFloor*2.8)
-		silenceThresh := math.Max(210.0, noiseFloor*2.1)
+		// Speech vs environmental-noise (rain/fan/AC) DSP classification:
+		// 1. Uses adaptive 300-3000 Hz speech-band floor (NOT frozen at 160 -> adapts cleanly in rain AND stays sensitive in quiet rooms!)
+		// 2. Requires vocal formant concentration (VoiceRatio >= 0.42), bounded high-freq hiss (HighRatio <= 0.85),
+		//    and human voiced ZCR range (0.015..0.28).
+		minVoiceOnset := math.Max(130.0, voiceFloor*2.35)
+		minVoiceCont := math.Max(105.0, voiceFloor*1.85)
+		voiceSNR := fm.VoiceRMS / math.Max(voiceFloor, 30.0)
+		isVoicedSpeech := fm.VoiceRMS > minVoiceOnset &&
+			fm.VoiceRatio >= 0.42 &&
+			fm.HighRatio <= 0.85 &&
+			fm.ZCR >= 0.015 && fm.ZCR <= 0.28
+		isActiveSpeech := isVoicedSpeech || (fm.VoiceRMS > minVoiceCont && fm.VoiceRatio >= 0.36 && fm.ZCR <= 0.34)
+		isBroadbandNoise := fm.ZCR > 0.28 || fm.HighRatio > 0.85 || fm.VoiceRatio < 0.40
+
+		updateAmbientFloors := func() {
+			// Track broadband noiseFloor (range 30..1200)
+			if rms < noiseFloor {
+				noiseFloor = 0.90*noiseFloor + 0.10*rms
+			} else if !isVoicedSpeech || isBroadbandNoise {
+				noiseFloor = 0.94*noiseFloor + 0.06*rms
+			}
+			if noiseFloor < 30.0 {
+				noiseFloor = 30.0
+			} else if noiseFloor > 1200.0 {
+				noiseFloor = 1200.0
+			}
+			// Track speech-band voiceFloor (range 25..1000)
+			if fm.VoiceRMS < voiceFloor {
+				voiceFloor = 0.90*voiceFloor + 0.10*fm.VoiceRMS
+			} else if !isVoicedSpeech || isBroadbandNoise {
+				voiceFloor = 0.94*voiceFloor + 0.06*fm.VoiceRMS
+			}
+			if voiceFloor < 25.0 {
+				voiceFloor = 25.0
+			} else if voiceFloor > 1000.0 {
+				voiceFloor = 1000.0
+			}
+		}
 
 		switch st {
 		case StateStandby, StateMediaPlaying, StateBluetooth:
-			// Update ambient noise floor gently only when truly quiet (NEVER during media/BT playback!)
-			if st == StateStandby && !a.media.IsActive() && rms < speechThresh {
-				noiseFloor = 0.97*noiseFloor + 0.03*rms
-				if noiseFloor < 30.0 {
-					noiseFloor = 30.0
-				} else if noiseFloor > 160.0 {
-					noiseFloor = 160.0
-				}
+			// Update adaptive noise floors when truly idle (NEVER during media/BT playback!)
+			if st == StateStandby && !a.media.IsActive() {
+				updateAmbientFloors()
 			}
 			// Feed microWakeWord Alexa ONLY (NO STT/VAD active in Standby, MediaPlaying, or Bluetooth!)
 			if kwsIn != nil {
@@ -1573,6 +1874,9 @@ func (a *ClovaApp) runMicLoop() error {
 			hasSpokenInTurn = false
 
 		case StateFollowUp:
+			// Continue tracking adaptive rain/room noise floor during FOLLOWUP when not speaking!
+			updateAmbientFloors()
+
 			// Maintain 360ms pre-roll ring buffer
 			cp := make([]byte, frameBytes)
 			copy(cp, cleanFrame)
@@ -1582,26 +1886,31 @@ func (a *ClovaApp) runMicLoop() error {
 				preRoll = append(preRoll, cp)
 			}
 
-			// Check idle standby timeout (30s normal; 10s when media is temporarily paused by barge-in so music resumes crisply)
-			idleLimit := a.idleStandbySec
-			if a.media.IsInterruptPaused() && idleLimit > 10 {
-				idleLimit = 10
-			}
-			elapsed := time.Since(time.Unix(0, a.stateSinceNs.Load()))
-			if elapsed >= time.Duration(idleLimit)*time.Second {
+			// Independent idle timer based on LAST VALID ACTIVITY (never reset by empty/noise turns!)
+			idleLimit := a.currentIdleLimitSec()
+			idleElapsed := a.idleSinceValidActivity()
+			if idleElapsed >= time.Duration(idleLimit)*time.Second {
 				preRoll = preRoll[:0]
 				voiceFrames = 0
-				go a.endSessionWithGoodbye(fmt.Sprintf("Idle %ds tercapai", idleLimit))
+				go a.endSessionWithGoodbye(fmt.Sprintf("Idle %ds tercapai tanpa ucapan valid", idleLimit))
 				continue
 			}
 
-			// Detect follow-up voice (2 consecutive 60ms frames = 120ms above threshold)
-			if rms > speechThresh {
+			// Ignore first 300ms after entering FOLLOWUP so room tail of Clova's own TTS never retriggers
+			if time.Since(time.Unix(0, a.stateSinceNs.Load())) < 300*time.Millisecond {
+				voiceFrames = 0
+				continue
+			}
+
+			// Detect sustained human follow-up speech (4 consecutive 60ms voiced frames = 240ms)
+			if isVoicedSpeech {
 				voiceFrames++
-				if voiceFrames >= 2 {
+				if voiceFrames >= 4 {
+					fmt.Printf("[VAD] FollowUp suara manusia (vRMS=%.0f vFloor=%.0f snr=%.1fx ratio=%.2f hi=%.2f zcr=%.2f)\n",
+						fm.VoiceRMS, voiceFloor, voiceSNR, fm.VoiceRatio, fm.HighRatio, fm.ZCR)
 					voiceFrames = 0
 					listenFrames = 0
-					listenSpeechFrames = 2
+					listenSpeechFrames = 4
 					listenSilentFrames = 0
 					hasSpokenInTurn = true
 					pr := make([][]byte, len(preRoll))
@@ -1619,26 +1928,27 @@ func (a *ClovaApp) runMicLoop() error {
 
 			// Ignore first 180ms (3 frames) of LISTENING for VAD speech trigger so residual
 			// button release clicks or room echo never falsely end the utterance!
-			if listenFrames > 3 && rms > speechThresh {
-				listenSpeechFrames++
-				listenSilentFrames = 0
-				if listenSpeechFrames >= 3 {
-					hasSpokenInTurn = true
-				}
-			} else if rms < silenceThresh {
-				if hasSpokenInTurn {
-					listenSilentFrames++
+			if listenFrames > 3 && isActiveSpeech {
+				if isVoicedSpeech || hasSpokenInTurn {
+					listenSpeechFrames++
+					listenSilentFrames = 0
+					if listenSpeechFrames >= 3 {
+						hasSpokenInTurn = true
+					}
 				}
 			} else {
 				if hasSpokenInTurn {
 					listenSilentFrames++
+				} else {
+					// Track ambient rain floor even while waiting for user to start speaking
+					updateAmbientFloors()
 				}
 			}
 
 			if hasSpokenInTurn {
 				if listenSilentFrames >= silenceStopFrames || listenFrames >= maxUttFrames {
-					fmt.Printf("[MIC] Selesai mendengar (silence after %.1fs, rms=%.0f, floor=%.0f)\n",
-						float64(listenFrames)*0.06, rms, noiseFloor)
+					fmt.Printf("[MIC] Selesai mendengar (silence after %.1fs, vRMS=%.0f, vFloor=%.0f, zcr=%.2f)\n",
+						float64(listenFrames)*0.06, fm.VoiceRMS, voiceFloor, fm.ZCR)
 					_ = a.sendWSJSON(map[string]any{"type": "listen", "state": "stop"})
 					a.setState(StateProcessing)
 					listenFrames = 0
@@ -1647,27 +1957,61 @@ func (a *ClovaApp) runMicLoop() error {
 					hasSpokenInTurn = false
 				}
 			} else if listenFrames >= wakeWaitFrames {
-				// User did not speak within 8s after wake/"Iya?"
-				fmt.Printf("[MIC] Tidak ada ucapan dalam %.1fs (rms=%.0f, floor=%.0f)\n",
-					float64(listenFrames)*0.06, rms, noiseFloor)
+				// User did not trigger local VAD within 8s after wake/"Iya?"
+				// Send listen/stop and enter StateProcessing for a 3.5s grace window so soft speech
+				// that Tenclass ASR still heard is NEVER cut off mid-TTS by endSessionWithGoodbye()!
+				fmt.Printf("[MIC] Tidak ada ucapan lokal dalam %.1fs (vRMS=%.0f, vFloor=%.0f, zcr=%.2f) -> tunggu konfirmasi server 3.5s\n",
+					float64(listenFrames)*0.06, fm.VoiceRMS, voiceFloor, fm.ZCR)
 				_ = a.sendWSJSON(map[string]any{"type": "listen", "state": "stop"})
 				listenFrames = 0
 				listenSpeechFrames = 0
 				listenSilentFrames = 0
-				if a.turnsInSess.Load() == 0 {
-					go a.endSessionWithGoodbye("Tidak ada ucapan setelah sapaan")
-				} else {
-					a.setState(StateFollowUp)
-				}
+				a.noSpeechGrace.Store(true)
+				a.setState(StateProcessing)
 			}
 
 		case StateProcessing:
-			// Safety watchdog: never get stuck on yellow if server sends no TTS reply within 12s
-			if time.Since(time.Unix(0, a.stateSinceNs.Load())) > 12*time.Second {
+			elapsedProc := time.Since(time.Unix(0, a.stateSinceNs.Load()))
+			idleLimit := a.currentIdleLimitSec()
+			// Case 1: Entered from 8s no-speech timeout and server sent no STT/TTS within 3.5s -> close cleanly
+			if a.noSpeechGrace.Load() && !a.sttInTurn.Load() && elapsedProc >= 3500*time.Millisecond {
+				a.noSpeechGrace.Store(false)
+				emp := a.consecutiveEmptyTurns.Add(1)
+				if a.turnsInSess.Load() == 0 || a.idleSinceValidActivity() >= time.Duration(idleLimit)*time.Second || emp >= 2 {
+					go a.endSessionWithGoodbye("Tidak ada ucapan setelah sapaan (grace 3.5s selesai)")
+				} else {
+					a.setState(StateFollowUp)
+				}
+				continue
+			}
+			// Case 2: Noise/rain triggered listen/stop, server returned ZERO STT within 5.5s -> DO NOT reset idle timer!
+			if !a.sttInTurn.Load() && elapsedProc >= 5500*time.Millisecond {
+				a.noSpeechGrace.Store(false)
+				emp := a.consecutiveEmptyTurns.Add(1)
+				idleSoFar := a.idleSinceValidActivity()
+				fmt.Printf("[PROC] Tidak ada STT valid dalam 5.5s (empty=%d, idle=%.0fs/%ds)\n",
+					emp, idleSoFar.Seconds(), idleLimit)
+				if a.mediaStartedInSess.Swap(0) != 0 && a.media.IsActive() {
+					a.enterMediaPlayingFromSession("timeout TTS setelah perintah media")
+				} else if idleSoFar >= time.Duration(idleLimit)*time.Second || (emp >= 2 && idleSoFar >= 15*time.Second) {
+					go a.endSessionWithGoodbye(fmt.Sprintf("Noise tanpa ucapan valid (empty=%d, idle=%.0fs)", emp, idleSoFar.Seconds()))
+				} else {
+					a.setState(StateFollowUp)
+				}
+				continue
+			}
+			// Case 3: Real STT received (e.g. long Genius/external MCP tool call) -> 40s progress-based watchdog
+			// Resets automatically whenever any server progress event (stt/mcp/llm) arrives so slow MCP tools are NEVER cut off!
+			procWatchdog := time.Duration(a.processingWatchdogSec) * time.Second
+			if procWatchdog < 30*time.Second {
+				procWatchdog = 40 * time.Second
+			}
+			if a.elapsedSinceServerProgress() > procWatchdog {
+				a.noSpeechGrace.Store(false)
 				if a.mediaStartedInSess.Swap(0) != 0 && a.media.IsActive() {
 					a.enterMediaPlayingFromSession("timeout TTS setelah perintah media")
 				} else {
-					fmt.Println("[PROC] Timeout tunggu respons server (12s) -> kembali FOLLOWUP")
+					fmt.Printf("[PROC] Timeout tunggu respons server/MCP (%ds tanpa progres) -> kembali FOLLOWUP\n", int(procWatchdog.Seconds()))
 					a.setState(StateFollowUp)
 				}
 			}
@@ -1704,21 +2048,24 @@ func main() {
 	flag.Parse()
 
 	fmt.Println("========================================")
-	fmt.Println("  Clova ON+ Xiaozhi Client v2 (Tenclass)")
+	fmt.Println("  Clova Xiaozhi Edition v1.0 (Tenclass)")
 	fmt.Println("  On-Demand WS | Instant Greet | 30s | Goodbye")
 	fmt.Println("========================================")
 
+	cfg := loadClovaConfig()
 	setLED("yellow")
-	syncClockHTTP()
+	syncClockHTTP(cfg.OTAURL)
 
 	devID := readDeviceID(*iface)
 	cliID := readClientID()
+	serial := "CLOVA-" + strings.ToUpper(strings.ReplaceAll(devID, ":", ""))
+	fmt.Printf("[ID] Device-Id=%s Client-Id=%s Serial=%s\n", devID, cliID, serial)
 
 	var ota *OTAResponse
 	var err error
 	for attempt := 1; attempt <= 5; attempt++ {
-		fmt.Printf("[OTA] Menghubungi %s (percobaan %d) ...\n", otaURL, attempt)
-		ota, err = checkOTA(devID, cliID)
+		fmt.Printf("[OTA] Menghubungi %s (percobaan %d) ...\n", cfg.OTAURL, attempt)
+		ota, err = checkOTA(cfg.OTAURL, devID, cliID)
 		if err == nil {
 			break
 		}
@@ -1729,12 +2076,24 @@ func main() {
 		fmt.Printf("[OTA] Fatal: %v\n", err)
 		os.Exit(1)
 	}
+	if cfg.WSURL != "" {
+		ota.WebSocket.URL = cfg.WSURL
+	}
 	if ota.Activation.Code != "" {
-		fmt.Printf("[OTA] Perangkat belum teraktivasi! Kode: %s\n", ota.Activation.Code)
+		fmt.Printf("[OTA] Perangkat belum teraktivasi! Buka https://xiaozhi.me -> Add Device -> Kode: %s\n", ota.Activation.Code)
+		actInfo, _ := json.MarshalIndent(map[string]string{
+			"code":      ota.Activation.Code,
+			"message":   ota.Activation.Message,
+			"device_id": devID,
+			"client_id": cliID,
+		}, "", "  ")
+		_ = os.WriteFile("/tmp/xiaozhi-activation.json", actInfo, 0644)
 	} else {
 		fmt.Println("[OTA] Perangkat sudah teraktivasi!")
+		_ = os.Remove("/tmp/xiaozhi-activation.json")
 	}
-	fmt.Printf("[OTA] WebSocket URL: %s (mode on-demand, nol idle drop)\n", ota.WebSocket.URL)
+	fmt.Printf("[OTA] WebSocket URL: %s token=(%s) mqtt_ep=%s mqtt_client=%s (mode on-demand, nol idle drop)\n",
+		ota.WebSocket.URL, tokenDigest(ota.WebSocket.Token), ota.MQTT.Endpoint, ota.MQTT.ClientID)
 
 	greetRaw, _ := os.ReadFile("/opt/xiaozhi/sounds/greet.raw")
 	byeRaw, _ := os.ReadFile("/opt/xiaozhi/sounds/goodbye.raw")
@@ -1742,6 +2101,7 @@ func main() {
 
 	app := &ClovaApp{
 		iface:          *iface,
+		otaURL:         cfg.OTAURL,
 		deviceID:       devID,
 		clientID:       cliID,
 		wsURL:          ota.WebSocket.URL,
@@ -1749,8 +2109,9 @@ func main() {
 		player:         NewAudioPlayer(),
 		greetRaw:       greetRaw,
 		byeRaw:         byeRaw,
-		idleStandbySec: envIntDef("IDLE_STANDBY_TIMEOUT", 30),
-		wakeWaitMs:     envIntDef("WAKE_WAIT_MS", 8000),
+		idleStandbySec:        envIntDef("IDLE_STANDBY_TIMEOUT", 30),
+		processingWatchdogSec: envIntDef("PROC_WATCHDOG_SEC", 40),
+		wakeWaitMs:            envIntDef("WAKE_WAIT_MS", 8000),
 		silenceMs:      envIntDef("SILENCE_STOP_MS", 1200),
 		maxUtteranceMs: envIntDef("MAX_UTTERANCE_MS", 25000),
 		micGain:        envFloatDef("MIC_GAIN", 2.5),
@@ -1758,7 +2119,7 @@ func main() {
 		btnOCh:         make(chan struct{}, 4),
 		btVolCh:        make(chan int, 2),
 	}
-	app.genius = NewGeniusPlaneClient(app)
+	app.genius = NewGeniusPlaneClient(app, cfg)
 	app.media = NewMediaPlayer(app.player.mixer, func(state, url, title, kind, errMsg string) {
 		app.genius.SendPlaybackEvent(state, url, title, kind, errMsg)
 		if state == "completed" || state == "error" {

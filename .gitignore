@@ -1,56 +1,42 @@
-# Secrets, credentials, SSH keys & device identity (NEVER commit!)
+# Secrets, credentials, personal configs & backups (NEVER commit)
 .env
 .env.*
-*.env
 *.key
 *.pem
 *.der
-*.p12
-*.pfx
-*ed25519*
-*id_rsa*
-*known_hosts*
+*.pub
 authorized_keys
 wpa_clova.conf
+wpa_supplicant.conf
 client-id
 device_id
 config.json
-activation-backup/
+backups/
 
-# NAND backups, disk images, archives & databases (NEVER commit!)
-backup-original/
+# Large binaries, firmware images, NAND dumps & build artifacts
 *.bin
 *.img
-*.ubi
-*.ubifs
 *.dtb
 *.tar
 *.tar.gz
-*.tgz
-*.zip
+*.cpio
+*.cpio.gz
+*.exe
+*.dll
+*.so
+*.syso
+*.o
+*.a
 *.db
-*.sqlite
 *.sqlite3
-*.csv
-
-# Build artifacts, toolchains & binary blobs
-client/clova-xiaozhi-v2
-client/tools/capture_tenclass_tts
-bluetooth/brcm-hci-attach
-bluetooth/*.so
-bluetooth/debs/
-bluetooth/extract/
-bluetooth/stage-bt/
-*.deb
-*.hcd
-*.tflite
 *.raw
 *.wav
-*.mp3
-*.log
-go/
-gocache/
-gopath/
-.venv/
+*.pcm
+*.tflite
+clova-nand-tool-arm64
+release-staging/
+dist/
+build/
 __pycache__/
 *.pyc
+.DS_Store

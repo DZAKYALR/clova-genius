@@ -92,7 +92,7 @@ func (a *ClovaApp) deviceMCPTools() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "self.audio_speaker.set_volume",
-			"description": "Atur volume speaker Clova ke persentase tertentu (10-100), berlaku untuk suara AI, musik Genius, dan Bluetooth.",
+			"description": "Atur volume speaker Clova ke persentase tertentu (10-100), berlaku untuk suara AI, media, dan Bluetooth.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -130,7 +130,7 @@ func (a *ClovaApp) deviceMCPTools() []map[string]any {
 				"properties": map[string]any{
 					"enabled": map[string]any{
 						"type":        "boolean",
-						"description": "true untuk aktifkan mode Bluetooth Speaker, false untuk matikan Bluetooth dan kembali ke mode Xiaozhi/Genius.",
+						"description": "true untuk aktifkan mode Bluetooth Speaker, false untuk matikan Bluetooth dan kembali ke mode Xiaozhi.",
 					},
 				},
 				"required": []string{"enabled"},
@@ -214,7 +214,7 @@ func (a *ClovaApp) executeDeviceMCPTool(name string, args map[string]any) map[st
 		return map[string]any{
 			"ok":      true,
 			"enabled": false,
-			"message": "Mode Bluetooth Speaker dimatikan, kembali ke mode Xiaozhi Genius.",
+			"message": "Mode Bluetooth Speaker dimatikan, kembali ke mode Xiaozhi.",
 		}
 
 	case "self.media.pause":

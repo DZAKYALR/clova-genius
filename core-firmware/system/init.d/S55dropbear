@@ -1,5 +1,9 @@
 #!/bin/sh
-# Key-only, ASUS-restricted Dropbear SSH for Clova ON+ Wi-Fi debugging (port 22).
+# Optional, key-only Dropbear SSH for Clova Xiaozhi Edition v1.0 maintenance (port 22).
+# DISABLED by default for security. Starts ONLY when both files exist:
+#   1) /etc/xiaozhi/enable_ssh
+#   2) /root/.ssh/authorized_keys (non-empty user SSH public key)
+# Optional IP allowlist: /etc/xiaozhi/ssh_allowed_ips (one IPv4/CIDR per line).
 PIDFILE=/var/run/dropbear-wifi.pid
 HOSTKEY=/etc/dropbear/dropbear_ed25519_host_key
 LOADER=/opt/ssh/lib/ld-musl-aarch64.so.1
@@ -8,18 +12,29 @@ DROPBEAR=/opt/ssh/sbin/dropbear
 DROPBEARKEY=/opt/ssh/bin/dropbearkey
 
 apply_fw() {
+  [ -f /etc/xiaozhi/ssh_allowed_ips ] || return 0
   if command -v iptables >/dev/null 2>&1; then
     iptables -D INPUT -p tcp --dport 22 -j DROP 2>/dev/null || true
-    for ip in 192.168.1.89 192.168.1.4 192.168.77.2; do
+    iptables -C INPUT -p tcp -s 192.168.77.2 --dport 22 -j ACCEPT 2>/dev/null \
+      || iptables -I INPUT -p tcp -s 192.168.77.2 --dport 22 -j ACCEPT 2>/dev/null || true
+    while IFS= read -r ip; do
+      ip=$(echo "$ip" | tr -d '\r\n ')
+      [ -z "$ip" ] && continue
+      case "$ip" in \#*) continue ;; esac
       iptables -C INPUT -p tcp -s "$ip" --dport 22 -j ACCEPT 2>/dev/null \
         || iptables -I INPUT -p tcp -s "$ip" --dport 22 -j ACCEPT 2>/dev/null || true
-    done
+    done < /etc/xiaozhi/ssh_allowed_ips
     iptables -A INPUT -p tcp --dport 22 -j DROP 2>/dev/null || true
   fi
 }
 
 case "$1" in
   start)
+    if [ ! -f /etc/xiaozhi/enable_ssh ] || [ ! -s /root/.ssh/authorized_keys ]; then
+      exit 0
+    fi
+    chmod 0700 /root/.ssh 2>/dev/null || true
+    chmod 0600 /root/.ssh/authorized_keys 2>/dev/null || true
     mkdir -p /etc/dropbear /var/run
     if [ ! -s "$HOSTKEY" ]; then
       "$LOADER" --library-path "$LIBDIR" "$DROPBEARKEY" -t ed25519 -f "$HOSTKEY" >/dev/null 2>&1 || true
