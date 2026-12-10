@@ -2,6 +2,8 @@
 
 Audit offline untuk Clova ON+ NL-S300KRL, referensi S420 v03, dan firmware Clova Xiaozhi. Branch `feat/wifi-provisioning` dibuat pada worktree terpisah. Audit mencakup source dari worktree `feat/custom-wakeword` yang dipakai untuk build uji harian. Integrasi firmware harus mengambil versi wake-word yang sudah diuji dari sana.
 
+Spesifikasi yang disetujui dan status implementasi ada di [Wi-Fi provisioning eksperimental](WIFI-PROVISIONING.md).
+
 ## Provisioning yang sudah tersedia
 
 | Bukti | Temuan | Pemakaian |
