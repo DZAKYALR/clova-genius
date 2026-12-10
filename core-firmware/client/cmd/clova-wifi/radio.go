@@ -61,6 +61,10 @@ func (r *radio) call(ctx context.Context, name string, args ...string) error {
 func (r *radio) start(ctx context.Context, name string, args ...string) (func(), error) {
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := r.command(ctx, name, args...)
+	var diagnostic bytes.Buffer
+	if name == "dnsmasq" {
+		cmd.Stderr = &limitedDiagnostic{buffer: &diagnostic}
+	}
 	if err := cmd.Start(); err != nil {
 		cancel()
 		return nil, fmt.Errorf("cannot start %s", name)
@@ -73,6 +77,11 @@ func (r *radio) start(ctx context.Context, name string, args ...string) (func(),
 	select {
 	case <-done:
 		cancel()
+		for _, reason := range []string{"cannot assign requested address", "address already in use", "permission denied", "no such device", "unknown user or group"} {
+			if strings.Contains(strings.ToLower(diagnostic.String()), reason) {
+				return nil, fmt.Errorf("%s exited during startup: %s", name, reason)
+			}
+		}
 		return nil, fmt.Errorf("%s exited during startup", name)
 	case <-time.After(100 * time.Millisecond):
 	}
@@ -88,6 +97,17 @@ func (r *radio) start(ctx context.Context, name string, args ...string) (func(),
 		}
 		cancel()
 	}, nil
+}
+
+type limitedDiagnostic struct {
+	buffer *bytes.Buffer
+}
+
+func (d *limitedDiagnostic) Write(p []byte) (int, error) {
+	if left := 4096 - d.buffer.Len(); left > 0 {
+		_, _ = d.buffer.Write(p[:min(left, len(p))])
+	}
+	return len(p), nil
 }
 
 func (r *radio) isReady() bool {
@@ -471,9 +491,6 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 		return credentials{}, err
 	}
 	defer r.clearIPv4(context.Background())
-	if err := r.call(ctx, "ip", "-4", "addr", "add", portalHost+"/24", "dev", device); err != nil {
-		return credentials{}, err
-	}
 	config := fmt.Sprintf("interface=%s\ndriver=nl80211\nssid=%s\nhw_mode=g\nchannel=6\nwpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase=%s\nap_isolate=1\nmax_num_sta=1\nctrl_interface=%s\n", device, session.ssid, session.code, filepath.Join(r.dir, "hostapd"))
 	configPath := filepath.Join(r.dir, "hostapd.conf")
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
@@ -502,10 +519,15 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 	if !apReady {
 		return credentials{}, errors.New("driver did not enable AP mode")
 	}
-	stopDNS, err := r.start(ctx, "dnsmasq", "--no-daemon", "--conf-file=/dev/null",
-		"--interface="+device, "--bind-interfaces", "--listen-address="+portalHost, "--no-resolv", "--no-hosts",
-		"--address=/#/"+portalHost, "--dhcp-range=192.168.4.10,192.168.4.20,255.255.255.0,5m",
-		"--dhcp-leasefile="+filepath.Join(r.dir, "leases"))
+	// The vendor driver can drop IPv4 addresses while changing wlan0 to AP.
+	if err := r.call(ctx, "ip", "-4", "addr", "add", portalHost+"/24", "dev", device); err != nil {
+		return credentials{}, err
+	}
+	stopDNS, err := r.start(ctx, "dnsmasq", "--keep-in-foreground", "--pid-file=", "--conf-file=/dev/null",
+		"--interface="+device, "--bind-interfaces", "--except-interface=lo", "--listen-address="+portalHost,
+		"--user=nobody", "--group=nogroup",
+		"--no-resolv", "--no-hosts", "--address=/#/"+portalHost,
+		"--dhcp-range=192.168.4.10,192.168.4.20,255.255.255.0,5m", "--leasefile-ro")
 	if err != nil {
 		return credentials{}, err
 	}
