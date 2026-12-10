@@ -1,0 +1,47 @@
+#!/bin/sh
+# Key-only, ASUS-restricted Dropbear SSH for Clova ON+ Wi-Fi debugging (port 22).
+PIDFILE=/var/run/dropbear-wifi.pid
+HOSTKEY=/etc/dropbear/dropbear_ed25519_host_key
+LOADER=/opt/ssh/lib/ld-musl-aarch64.so.1
+LIBDIR=/opt/ssh/lib
+DROPBEAR=/opt/ssh/sbin/dropbear
+DROPBEARKEY=/opt/ssh/bin/dropbearkey
+
+apply_fw() {
+  if command -v iptables >/dev/null 2>&1; then
+    iptables -D INPUT -p tcp --dport 22 -j DROP 2>/dev/null || true
+    for ip in 192.168.1.89 192.168.1.4 192.168.77.2; do
+      iptables -C INPUT -p tcp -s "$ip" --dport 22 -j ACCEPT 2>/dev/null \
+        || iptables -I INPUT -p tcp -s "$ip" --dport 22 -j ACCEPT 2>/dev/null || true
+    done
+    iptables -A INPUT -p tcp --dport 22 -j DROP 2>/dev/null || true
+  fi
+}
+
+case "$1" in
+  start)
+    mkdir -p /etc/dropbear /var/run
+    if [ ! -s "$HOSTKEY" ]; then
+      "$LOADER" --library-path "$LIBDIR" "$DROPBEARKEY" -t ed25519 -f "$HOSTKEY" >/dev/null 2>&1 || true
+      chmod 0600 "$HOSTKEY" 2>/dev/null || true
+    fi
+    apply_fw
+    # -s: disable password logins, -g: disable root password logins, -j/-k: disable port forwarding
+    "$LOADER" --library-path "$LIBDIR" "$DROPBEAR" -s -g -j -k -r "$HOSTKEY" -p 22 -P "$PIDFILE" 2>/dev/null || true
+    ;;
+  stop)
+    if [ -f "$PIDFILE" ]; then
+      kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null || true
+      rm -f "$PIDFILE"
+    fi
+    ;;
+  restart)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}" >&2
+    exit 1
+    ;;
+esac
