@@ -2,6 +2,22 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
+## [Unreleased] — v1.1 development
+
+> Experimental development notes; not part of the stable v1.0 package.
+
+### Added
+- Custom Indonesian wake words Clova and Nara using quantized microWakeWord v2 models, with Alexa fallback and experimental LAN configuration without reflashing.
+- Wi-Fi provisioning prototype: long-press Mute for five seconds, temporary AP and mobile setup portal, multiple saved networks, connection testing and rollback.
+
+### Testing and known issues
+- Custom wake words have been deployed experimentally on two devices; real-world sensitivity and cross-trigger calibration remain in progress.
+- Wi-Fi provisioning passed internal tests, but physical AP switching and recovery still require validation. The latest reported AP test lost SSH connectivity.
+- Restoration of the original offline boot welcome chime is planned, not yet verified.
+
+### Changelog policy
+Record notable additions, fixes, security changes and known issues under Unreleased with each update. Move entries to a dated version section only when the release is validated. Keep experimental features separate from stable release claims.
+
 ## [1.0.0] — 2026-12-10 (Stable Public Release)
 
 ### Core Firmware (`core-firmware/`)
