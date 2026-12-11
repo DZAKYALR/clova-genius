@@ -323,6 +323,10 @@ func (p *AudioPlayer) AbortStream() {
 }
 
 func (p *AudioPlayer) PlayRaw48kStereo(raw []byte) error {
+	return p.playRaw48kStereo(nil, raw)
+}
+
+func (p *AudioPlayer) playRaw48kStereo(ctx context.Context, raw []byte) error {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -332,7 +336,7 @@ func (p *AudioPlayer) PlayRaw48kStereo(raw []byte) error {
 		p.lastEndNs.Store(time.Now().UnixNano())
 		p.playing.Store(false)
 	}()
-	if err := p.mixer.aiQ.Write(nil, raw); err != nil {
+	if err := p.mixer.aiQ.Write(ctx, raw); err != nil {
 		return err
 	}
 	p.mixer.DrainAIGraceful(10 * time.Second)
@@ -2136,8 +2140,7 @@ func main() {
 	geniusCtx, geniusCancel := context.WithCancel(context.Background())
 	app.genius.Start(geniusCtx)
 
-	// Play 1x pleasant ready chime ONLY ONCE at cold boot (never repeats!)
-	app.player.PlayPip(523, 784, 90)
+	app.player.playOriginalStartupChime()
 	app.setState(StateStandby)
 	app.startBTVolumeWorker()
 	app.startButtonListener()
