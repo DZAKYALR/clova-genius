@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-//go:embed original_startup.pcm
-var originalStartupPCM []byte
+//go:embed startup_chime_and_welcome.pcm
+var startupChimeAndWelcomePCM []byte
 
 func (p *AudioPlayer) playOriginalStartupChime() {
 	// /tmp is reset at cold boot. A supervised client restart should stay silent.
@@ -23,12 +23,12 @@ func (p *AudioPlayer) playOriginalStartupChime() {
 	}
 	_ = marker.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	if err := p.playRaw48kStereo(ctx, originalStartupPCM); err != nil {
+	if err := p.playRaw48kStereo(ctx, startupChimeAndWelcomePCM); err != nil {
 		p.mixer.aiQ.Clear()
-		fmt.Printf("[AUDIO] Original startup chime failed: %v\n", err)
+		fmt.Printf("[AUDIO] Startup chime and welcome failed: %v\n", err)
 		return
 	}
-	fmt.Println("[AUDIO] Original startup chime queued and drained")
+	fmt.Println("[AUDIO] Startup chime and welcome queued and drained")
 }
