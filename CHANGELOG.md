@@ -13,7 +13,8 @@ All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional 
 ### Testing and known issues
 - Custom wake words have been deployed experimentally on two devices; real-world sensitivity and cross-trigger calibration remain in progress.
 - Wi-Fi provisioning passed internal tests, but physical AP switching and recovery still require validation. The latest reported AP test lost SSH connectivity.
-- Restoration of the original offline boot welcome chime is planned, not yet verified.
+- The original boot chime and Dewi welcome play once per cold boot, each at +3 dB relative to the tested source clips. The startup-audio build passed three hardware cold boots after the final audio adjustment.
+- The Windows Startup Audio RC ships that client on the verified v1.0 base firmware. Its complete USB update flow has yet to be re-tested on hardware.
 
 ### Changelog policy
 Record notable additions, fixes, security changes and known issues under Unreleased with each update. Move entries to a dated version section only when the release is validated. Keep experimental features separate from stable release claims.

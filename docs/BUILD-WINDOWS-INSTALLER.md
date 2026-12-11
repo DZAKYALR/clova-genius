@@ -82,3 +82,20 @@ Clova-Xiaozhi-v1.0-Windows-x64/
     ├── initrd-clova-installer.cpio.gz
     └── clova-xiaozhi-v1.0-rootfs.tar.gz
 ```
+
+## 7. Paket Startup Audio RC v1.1
+
+Gunakan folder distribusi Windows v1.0 asli sebagai dasar dan bangun kedua
+biner dari branch RC. Skrip packaging memverifikasi empat berkas firmware
+referensi, mengganti biner Xiaozhi di rootfs, dan menghitung ulang SHA-256 paket.
+
+```bash
+python3 windows-installer/scripts/package_startup_audio.py \
+  --base-dir /path/to/Clova-Xiaozhi-v1.0-Windows-x64 \
+  --client-bin /tmp/clova-xiaozhi-v2 \
+  --installer-exe /path/to/ClovaXiaozhiInstaller.exe \
+  --out-dir dist
+```
+
+Untuk perangkat dengan v1.0 stabil, mulai dari **Test RAM Boot Only** lalu
+gunakan **Update Firmware**. Simpan checkpoint perangkat secara privat.

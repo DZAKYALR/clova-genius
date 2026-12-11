@@ -324,7 +324,7 @@ func RunGUI(baseDir string) error {
 	hwnd, _, err := procCreateWindowExW.Call(
 		0,
 		uintptr(unsafe.Pointer(className)),
-		uintptr(unsafe.Pointer(u16("Clova Xiaozhi Edition v1.0 — Windows 64-bit Installer"))),
+		uintptr(unsafe.Pointer(u16("Clova Xiaozhi Edition v1.1 Startup Audio RC — Windows 64-bit Installer"))),
 		wsOverlapped|wsCaption|wsSysMenu|wsMinimizeBox|wsVisible,
 		uintptr(x), uintptr(y), winW, winH,
 		0, 0, hInst, 0,
@@ -382,7 +382,7 @@ func (ui *installerUI) createControls() {
 	ui.hMono = ui.makeFont("Consolas", -13, 400)
 
 	// Header
-	ui.addCtrl(0, "STATIC", "Clova Xiaozhi Edition v1.0 — Installer Windows 10/11 64-bit", 0, 16, 10, 750, 24, 0, ui.hBold)
+	ui.addCtrl(0, "STATIC", "Clova Xiaozhi Edition v1.1 Startup Audio RC — Installer Windows 10/11 64-bit", 0, 16, 10, 750, 24, 0, ui.hBold)
 	ui.addCtrl(0, "STATIC", "Default Xiaozhi/Tenclass (xiaozhi.me) • Bluetooth EQ Terkunci • Tanpa WSL/Linux • Bootloader mtd0/2/3 Dilindungi", 0, 16, 36, 750, 20, 0, ui.hFont)
 
 	// Section 1: USB Status & Driver
@@ -396,11 +396,11 @@ func (ui *installerUI) createControls() {
 	// Section 2: Mode Operasi
 	ui.addCtrl(0, "BUTTON", " 2. Pilih Mode Operasi ", bsGroupBox, 16, 154, 762, 136, 0, ui.hFont)
 	ui.radTestRAM = ui.addCtrl(0, "BUTTON", "Test RAM Boot Only — Uji WinUSB + RNDIS + SSH + Hardware AXG (TANPA menulis NAND)", bsAutoRadioButton|wsGroup|wsTabStop, 30, 176, 735, 20, idRadTestRAM, ui.hFont)
-	ui.radFresh = ui.addCtrl(0, "BUTTON", "Fresh Install Clova Xiaozhi Edition v1.0 (Backup Wajib SHA256 + Flash mtd1 + Config Wi-Fi)", bsAutoRadioButton|wsTabStop, 30, 198, 735, 20, idRadFresh, ui.hFont)
+	ui.radFresh = ui.addCtrl(0, "BUTTON", "Fresh Install Clova Xiaozhi Edition v1.1 Startup Audio RC (Backup Wajib SHA256 + Flash mtd1 + Config Wi-Fi)", bsAutoRadioButton|wsTabStop, 30, 198, 735, 20, idRadFresh, ui.hFont)
 	ui.radUpdate = ui.addCtrl(0, "BUTTON", "Update Firmware (Checkpoint Wajib Firmware && Config + Update mtd1, Pengaturan Utuh)", bsAutoRadioButton|wsTabStop, 30, 220, 735, 20, idRadUpdate, ui.hFont)
 	ui.radConfig = ui.addCtrl(0, "BUTTON", "Konfigurasi Wi-Fi, Xiaozhi && Integrasi Opsional Saja (Tanpa reflash firmware)", bsAutoRadioButton|wsTabStop, 30, 242, 735, 20, idRadConfig, ui.hFont)
 	ui.radRestore = ui.addCtrl(0, "BUTTON", "Restore Original Firmware (Kembalikan mtd1 dari folder backup terverifikasi SHA256)", bsAutoRadioButton|wsTabStop, 30, 264, 735, 20, idRadRest, ui.hFont)
-	procSendMessageW.Call(ui.radFresh, bmSetCheck, bstChecked, 0)
+	procSendMessageW.Call(ui.radTestRAM, bmSetCheck, bstChecked, 0)
 
 	// Section 3: Konfigurasi Pengguna
 	ui.addCtrl(0, "BUTTON", " 3. Konfigurasi Wi-Fi, Xiaozhi, Integrasi Opsional && Backup ", bsGroupBox, 16, 298, 762, 194, 0, ui.hFont)
@@ -460,7 +460,7 @@ func (ui *installerUI) createControls() {
 	ui.addCtrl(0, "STATIC", "Log Instalasi && Diagnostik Real-Time:", 0, 16, 608, 280, 18, 0, ui.hFont)
 	ui.edtLog = ui.addCtrl(wsExClientEdge, "EDIT", "", esMultiline|esAutoVScroll|esReadOnly|wsVScroll|wsBorder, 16, 628, 762, 160, 0, ui.hMono)
 
-	ui.appendLogLocal("Selamat datang di Clova Xiaozhi Edition v1.0 Windows 64-bit Installer.")
+	ui.appendLogLocal("Selamat datang di Clova Xiaozhi Edition v1.1 Startup Audio RC Windows 64-bit Installer.")
 	ui.appendLogLocal("Catatan Penting:")
 	ui.appendLogLocal("  1) Gunakan kabel USB-A ke micro-USB/USB-C (hindari kabel USB C-to-C langsung).")
 	ui.appendLogLocal("  2) Masuk mode U-Boot: cabut power Clova, tahan tombol Mute/Action saat mencolok USB ke PC.")
@@ -654,7 +654,7 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 	ui.setRunning(true)
 	procSendMessageW.Call(ui.progBar, pbmSetPos, 0, 0)
 	ui.appendLogLocal("========================================")
-	ui.appendLogLocal("Memulai proses Clova Xiaozhi Edition v1.0...")
+	ui.appendLogLocal("Memulai proses Clova Xiaozhi Edition v1.1 Startup Audio RC...")
 
 	go func() {
 		err := orchestrator.Run(context.Background(), opts, orchestrator.Callbacks{
@@ -689,7 +689,7 @@ func (ui *installerUI) showSuccessDialog(mode orchestrator.OperationMode) {
 	var msg string
 	switch mode {
 	case orchestrator.ModeFreshInstall:
-		msg = "Fresh Install Clova Xiaozhi Edition v1.0 BERHASIL!\n\n" +
+		msg = "Fresh Install Clova Xiaozhi Edition v1.1 Startup Audio RC BERHASIL!\n\n" +
 			"Langkah selanjutnya:\n" +
 			"1. Cabut Clova dari PC dan nyalakan dengan adaptor USB-C biasa.\n" +
 			"2. Tunggu ~30 detik sampai LED hijau & bunyi siap.\n" +
