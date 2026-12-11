@@ -203,7 +203,7 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	// Step 4 & 5: Test RAM Boot Only OR Hardware Verify + Requested Operation
 	if opts.Mode == ModeTestRAMBootOnly {
 		cb.progress("Test RAM Boot", 75, "Verifikasi AXG, mtd0..3, dan baca read-only mtd1 (0 byte ditulis)...")
-		if _, err := cli.TestRAMBootReadOnly(cb.log); err != nil {
+		if _, err := cli.TestRAMBootReadOnly(cb.log, opts.BackupDir); err != nil {
 			return err
 		}
 		cb.progress("Selesai", 100, "Test RAM Boot Only LULUS! NAND tidak disentuh sama sekali.")
@@ -214,6 +214,14 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	hw, err := cli.VerifyHardware(cb.log)
 	if err != nil {
 		return err
+	}
+
+	switch opts.Mode {
+	case ModeFreshInstall, ModeUpdateKeepConfig, ModeConfigureOnly, ModeRestoreBackup:
+		cb.progress("Audit NAND", 64, "Memeriksa ECC mtd1 sebelum operasi tulis...")
+		if err := cli.CheckNANDWriteHealth(cb.log); err != nil {
+			return fmt.Errorf("operasi tulis diblokir oleh audit NAND: %w", err)
+		}
 	}
 
 	switch opts.Mode {

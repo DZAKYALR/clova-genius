@@ -16,6 +16,8 @@ All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional 
 - The original boot chime and Dewi welcome play once per cold boot, each at +3 dB relative to the tested source clips. The startup-audio build passed three hardware cold boots after the final audio adjustment.
 - The Windows Startup Audio RC ships that client on the verified v1.0 base firmware. Its complete USB update flow has yet to be re-tested on hardware.
 
+- Startup Audio RC r2 reports a usable RAM session separately from the NAND audit, can compare ECC findings with a checksum-verified historical backup, and keeps NAND writes blocked on ECC faults.
+
 ### Changelog policy
 Record notable additions, fixes, security changes and known issues under Unreleased with each update. Move entries to a dated version section only when the release is validated. Keep experimental features separate from stable release claims.
 

@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 
-PACKAGE_NAME = "Clova-Xiaozhi-v1.1-Startup-Audio-RC-Windows-x64"
+PACKAGE_NAME = "Clova-Xiaozhi-v1.1-Startup-Audio-RC-r2-Windows-x64"
 ROOTFS_NAME = "clova-xiaozhi-v1.0-rootfs.tar.gz"
 CLIENT_PATH = "usr/local/bin/clova-xiaozhi-v2"
 BASE_FIRMWARE = {

@@ -16,3 +16,9 @@ Untuk perangkat yang sudah memakai firmware stabil v1.0:
 Paket RC ini memakai alur Windows Installer standar. Biner audio sudah lulus
 tiga cold boot di Clova #1 melalui update terarah. Jalur flash paket RC belum
 diuji ulang pada perangkat. Paket ini ditujukan untuk instalasi v1.0 yang stabil.
+
+Revisi r2 memisahkan status RAM/USB dari audit NAND. Jika ada backup historis,
+pilih folder yang langsung berisi nand-audit.txt dan SHA256SUMS.txt pada Folder
+Backup / Restore sebelum menjalankan Test RAM Boot Only. Pola ECC, checksum
+backup, dan checksum mtd0 perangkat dicocokkan. Diagnosa historis tidak
+mengizinkan operasi tulis ketika ada error ECC.
