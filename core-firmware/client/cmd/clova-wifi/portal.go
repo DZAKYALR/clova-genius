@@ -179,5 +179,8 @@ func servePortal() error {
 		IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096,
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
+	if _, err := io.WriteString(os.Stdout, "R"); err != nil {
+		return err
+	}
 	return server.Serve(ln)
 }

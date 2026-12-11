@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -146,6 +147,37 @@ func TestScanKeepsActualSSID(t *testing.T) {
 	got := parseScan([]byte(data))
 	if len(got) != 1 || got[0] != (accessPoint{Name: "Clova Lab", DBM: "-65", Mode: "WPA2"}) {
 		t.Fatalf("unexpected scan entries: %#v", got)
+	}
+}
+
+func TestHostapdReadinessUsesControlState(t *testing.T) {
+	dir := t.TempDir()
+	if hostapdEnabled(dir) {
+		t.Fatal("missing control socket reported AP ready")
+	}
+	control := filepath.Join(dir, "hostapd")
+	if err := os.Mkdir(control, 0700); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: filepath.Join(control, device), Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	go func() {
+		var request [64]byte
+		for _, response := range []string{"state=DISABLED\n", "state=ENABLED\n"} {
+			n, peer, err := conn.ReadFromUnix(request[:])
+			if err != nil {
+				return
+			}
+			if string(request[:n]) == "STATUS" {
+				_, _ = conn.WriteToUnix([]byte(response), peer)
+			}
+		}
+	}()
+	if hostapdEnabled(dir) || !hostapdEnabled(dir) {
+		t.Fatal("expected only ENABLED to accept the AP")
 	}
 }
 

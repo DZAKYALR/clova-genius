@@ -28,6 +28,21 @@ enable_speaker_amp() {
   echo 1 > "/sys/class/gpio/gpio${AMP_PIN}/value" 2>/dev/null || true
 }
 
+play_startup_chime() {
+  chime=/opt/xiaozhi/sounds/startup.wav
+  marker=/tmp/clova-startup-chime
+  [ -s "$chime" ] && mkdir "$marker" 2>/dev/null || return 0
+  for attempt in 1 2 3; do
+    if /usr/bin/aplay -q -D plughw:0,0 "$chime" >/dev/null 2>&1; then
+      echo "[AUDIO] Startup chime played" >> "$LOGFILE"
+      return 0
+    fi
+    sleep 1
+  done
+  rmdir "$marker"
+  echo "[AUDIO] Startup chime playback failed" >> "$LOGFILE"
+}
+
 wlan_has_ip() {
   if command -v ip >/dev/null 2>&1; then
     ip -4 addr show dev wlan0 2>/dev/null | grep -q "inet " && return 0
@@ -131,19 +146,17 @@ run_supervisor() {
   /usr/local/bin/clova-led yellow
   # Allow S45asound & S42wifi to finish settling before taking over wlan0/ALSA
   sleep 3
+  killall -9 rootApp 2>/dev/null || true
+  warmup_alsa_pdm
+  play_startup_chime
   if [ -x "$WIFI_BIN" ] && "$WIFI_BIN" check >> /tmp/clova-wifi.log 2>&1; then
-    killall -9 rootApp 2>/dev/null || true
-    warmup_alsa_pdm
     run_managed_wifi
     echo "[WIFI] Managed Wi-Fi stopped; resuming legacy station" >> "$LOGFILE"
   fi
   if ! wlan_has_ip; then
-    killall -9 rootApp hostapd wpa_supplicant dnsmasq dhcpcd udhcpc udhcpd 2>/dev/null || true
+    killall -9 hostapd wpa_supplicant dnsmasq dhcpcd udhcpc udhcpd 2>/dev/null || true
     sleep 1
-  else
-    killall -9 rootApp 2>/dev/null || true
   fi
-  warmup_alsa_pdm
 
   while true; do
     enable_speaker_amp

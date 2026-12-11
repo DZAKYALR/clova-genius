@@ -2316,8 +2316,6 @@ func main() {
 	geniusCtx, geniusCancel := context.WithCancel(context.Background())
 	app.genius.Start(geniusCtx)
 
-	// Play 1x pleasant ready chime ONLY ONCE at cold boot (never repeats!)
-	app.player.PlayPip(523, 784, 90)
 	app.setState(StateStandby)
 	app.startBTVolumeWorker()
 	app.startButtonListener()

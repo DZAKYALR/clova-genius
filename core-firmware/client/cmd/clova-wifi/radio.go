@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math/big"
 	"net"
 	"os"
@@ -62,7 +63,7 @@ func (r *radio) start(ctx context.Context, name string, args ...string) (func(),
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := r.command(ctx, name, args...)
 	var diagnostic bytes.Buffer
-	if name == "dnsmasq" {
+	if name == "dnsmasq" || name == "hostapd" {
 		cmd.Stderr = &limitedDiagnostic{buffer: &diagnostic}
 	}
 	if err := cmd.Start(); err != nil {
@@ -97,6 +98,39 @@ func (r *radio) start(ctx context.Context, name string, args ...string) (func(),
 		}
 		cancel()
 	}, nil
+}
+
+func hostapdEnabled(dir string) bool {
+	path := filepath.Join(dir, "hostapd-status")
+	_ = os.Remove(path)
+	defer os.Remove(path)
+	conn, err := net.DialUnix("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"}, &net.UnixAddr{
+		Name: filepath.Join(dir, "hostapd", device), Net: "unixgram",
+	})
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(500 * time.Millisecond))
+	if _, err := conn.Write([]byte("STATUS")); err != nil {
+		return false
+	}
+	var status [4096]byte
+	n, err := conn.Read(status[:])
+	return err == nil && bytes.HasPrefix(status[:n], []byte("state=ENABLED\n"))
+}
+
+func (r *radio) resetStationMode() {
+	ctx := context.Background()
+	if err := r.call(ctx, "ip", "link", "set", "dev", device, "down"); err != nil {
+		log.Print("Provisioning: link-down for STA recovery failed")
+	}
+	if err := r.call(ctx, "iw", "dev", device, "set", "type", "managed"); err != nil {
+		log.Print("Provisioning: switch back to managed mode failed")
+	}
+	if err := r.link(ctx); err != nil {
+		log.Print("Provisioning: STA link recovery failed")
+	}
 }
 
 type limitedDiagnostic struct {
@@ -501,12 +535,11 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 	if err != nil {
 		return credentials{}, err
 	}
+	defer r.resetStationMode()
 	defer stopAP()
-	// Confirm the kernel actually changed wlan0 to AP mode before exposing the portal.
 	apReady := false
 	for i := 0; i < 20; i++ {
-		info, _ := r.command(ctx, "iw", "dev", device, "info").Output()
-		if bytes.Contains(info, []byte("type AP")) {
+		if hostapdEnabled(r.dir) {
 			apReady = true
 			break
 		}
@@ -517,8 +550,9 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 		}
 	}
 	if !apReady {
-		return credentials{}, errors.New("driver did not enable AP mode")
+		return credentials{}, errors.New("hostapd did not report AP enabled")
 	}
+	log.Print("Provisioning: hostapd AP enabled")
 	// The vendor driver can drop IPv4 addresses while changing wlan0 to AP.
 	if err := r.call(ctx, "ip", "-4", "addr", "add", portalHost+"/24", "dev", device); err != nil {
 		return credentials{}, err
@@ -532,6 +566,7 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 		return credentials{}, err
 	}
 	defer stopDNS()
+	log.Print("Provisioning: DNS/DHCP started")
 	socketConfig := net.ListenConfig{Control: func(_, _ string, conn syscall.RawConn) error {
 		var socketErr error
 		if err := conn.Control(func(fd uintptr) {
@@ -571,6 +606,23 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 		return credentials{}, err
 	}
 	defer func() { _ = child.Process.Kill(); _ = child.Wait() }()
+	ready := make(chan bool, 1)
+	go func() {
+		var b [1]byte
+		_, err := io.ReadFull(requests, b[:])
+		ready <- err == nil && b[0] == 'R'
+	}()
+	select {
+	case ok := <-ready:
+		if !ok {
+			return credentials{}, errors.New("portal did not acquire the listener")
+		}
+	case <-ctx.Done():
+		return credentials{}, ctx.Err()
+	case <-time.After(5 * time.Second):
+		return credentials{}, errors.New("portal startup timed out")
+	}
+	log.Print("Provisioning: portal ready")
 	stopBlink := blueBlink(ctx)
 	defer stopBlink()
 	audioCtx, cancelAudio := context.WithCancel(ctx)

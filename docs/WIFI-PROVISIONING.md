@@ -19,6 +19,10 @@ Pada kernel NAND 4.9.68, pembacaan pasif `adc_keypad` di Clova #1 menerima `EV_K
 - Builder lab menerima `--wifi-bin`, `--wifi-firewall-bin` dan `--wifi-voice-dir`. Gunakan multicall ARM64 iptables legacy yang mendukung IPv4 dan IPv6. Build lab mematikan startup `S42wifi` vendor agar hanya ada satu pemilik antarmuka. Bila pemeriksaan firewall gagal, supervisor menggunakan jalur STA lama.
 - Paket lab berisi rootfs bersih untuk pengujian terisolasi. Package ini bukan mekanisme update perangkat harian. Update perangkat yang sudah diprovisi harus mempertahankan filesystem konfigurasi aktif dan opsi wake word masing-masing.
 
+## Bunyi startup
+
+Ambil `system/workdir/misc/Voice-prompt/kr/b_bootUp.mp3` dari arsip rootfs vendor. Aset pada arsip MNIROY dan snapshot NAND yang diperiksa memiliki SHA256 `72386d6d861409e1f10cd8a7519de14298edc51fbb3014da2910052b2f710941`. Konversi ke WAV PCM 16-bit stereo 48 kHz dan berikan kepada builder lewat `--startup-chime`, atau pasang di `/opt/xiaozhi/sounds/startup.wav` pada overlay lab. Supervisor memutarnya setelah audio siap sebelum memulai aplikasi dan pemeriksaan OTA. Penanda di tmpfs menahan pemutaran ulang selama boot yang sama.
+
 ## Kriteria uji lab
 
 Sebelum rollout, uji dua HP, DHCP/DNS captive, koneksi ulang setelah sandi salah, perpindahan profil, durasi 60 detik/5 menit pada perangkat, tombol bersamaan dan indikator audio/LED. Verifikasi isolasi IPv4 dan IPv6, termasuk akses SSH dan layanan lokal dari AP. Uji reboot atau putus daya saat pengujian kandidat dan pastikan profil lama masih berlaku. Setelah perangkat kembali STA, periksa audio, Bluetooth, fungsi tombol, wake word, aktivasi Xiaozhi dan Genius MCP.
