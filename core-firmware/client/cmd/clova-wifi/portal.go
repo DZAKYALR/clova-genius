@@ -15,6 +15,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -158,6 +159,19 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // The supervisor passes a prebound socket. This process runs as nobody.
 func servePortal() error {
+	if os.Geteuid() == 0 {
+		// Vendor NAND has a root-only / directory. Drop privileges after exec
+		// but before reading the configuration pipe or using the listener.
+		if err := syscall.Setgroups(nil); err != nil {
+			return err
+		}
+		if err := syscall.Setgid(65534); err != nil {
+			return err
+		}
+		if err := syscall.Setuid(65534); err != nil {
+			return err
+		}
+	}
 	var aps []accessPoint
 	if err := json.NewDecoder(io.LimitReader(os.Stdin, 32768)).Decode(&aps); err != nil {
 		return errors.New("portal initialization failed")

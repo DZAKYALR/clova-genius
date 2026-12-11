@@ -595,7 +595,6 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 		return credentials{}, err
 	}
 	child := exec.CommandContext(ctx, exe, "portal")
-	child.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 65534, Gid: 65534, Groups: []uint32{}}}
 	child.ExtraFiles = []*os.File{descriptor}
 	child.Stdin = bytes.NewReader(apsJSON)
 	requests, err := child.StdoutPipe()
