@@ -2,6 +2,15 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
+## [1.1.0-dev] — 2026-12-12 (Development)
+
+### Core Firmware (`core-firmware/`)
+- **Bluetooth Dewi Voice Notifications:** Bluetooth Speaker mode now speaks with the Dewi voice (Indonesian) instead of beeping — "Mode Bluetooth aktif. Ponsel dapat terhubung." on entry, "Bluetooth terhubung." / "Bluetooth terputus." on phone connect/disconnect, and "Kembali ke mode Xiaozhi." on exit. Clips are 48 kHz stereo S16LE raw PCM, loudness-matched to the Dewi welcome (−16 LUFS), embedded in the client binary.
+  - Connect/disconnect playback releases the single-substream `plughw:0,0` from the BlueALSA A2DP sink, speaks through the AI mixer, then hands the device back — **no AVRCP transport commands**, so a connected phone that is not playing is never started.
+  - `clova-bt-ctl` publishes connection state to `/tmp/clova-bt/state` and gains `aplay-stop`/`aplay-start` subcommands (`pause-audio`/`resume-audio` reuse them); the client watcher is tied to a BT session generation so a rapid toggle never doubles the announcements.
+  - Verified on Clova #1: automated RAM run plus **3 physical cold boots**.
+  - See `docs/BLUETOOTH-DEWI-VOICE-V1.1.md`.
+
 ## [1.0.0] — 2026-12-10 (Stable Public Release)
 
 ### Core Firmware (`core-firmware/`)
