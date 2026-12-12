@@ -4,6 +4,14 @@ Firmware **Clova Xiaozhi Edition v1.0** dan **Native Windows 10/11 64-bit GUI In
 
 ![Tampilan Clova Xiaozhi Installer v1.0 di Windows](docs/images/windows-installer-v1.0.png)
 
+## Unduh Installer Windows v1.0
+
+- [Unduh paket Windows 10/11 x64 (.zip)](https://github.com/bapul-droid/clova-genius/releases/download/v1.0/Clova-Xiaozhi-v1.0-Windows-x64.zip)
+- [Checksum SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.0/Clova-Xiaozhi-v1.0-Windows-x64.zip.sha256)
+- [Release v1.0 dan petunjuk instalasi](https://github.com/bapul-droid/clova-genius/releases/tag/v1.0)
+
+Ekstrak seluruh ZIP agar EXE, firmware, driver, dan panduan tetap dalam satu folder. Jalankan **Test RAM Boot Only** dan verifikasi backup dari unit yang sama sebelum menulis firmware. **Update Firmware** paket ini bukan jalur downgrade bersih dari wifi-lab atau v1.1.
+
 ## Status Versi & Changelog
 
 - **v1.0.0 — Stable:** firmware dan Windows Installer.
