@@ -745,7 +745,10 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 				log.Println("Provisioning: wake word rejected:", err)
 				failure = err.Error()
 			} else {
-				stored.WakeWord = readWakeWordConfig()
+				// Report the model that will actually be loaded. The file stores
+				// the default by not existing, so a raw read would log "" where
+				// the honest answer is "alexa".
+				stored.WakeWord = effectiveWakeWord(readWakeWordConfig())
 				if input.WakeWord == "" {
 					log.Print("Provisioning: wake word reset to the default (alexa)")
 				} else {

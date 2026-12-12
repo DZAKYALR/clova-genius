@@ -57,6 +57,18 @@ func readWakeWordConfigAt(path string) string {
 	return normalized
 }
 
+// effectiveWakeWord names the model that will actually be loaded. The default
+// is stored as the absence of the file, so "" and "alexa" denote the same
+// model; every place that compares or displays a wake word goes through here,
+// otherwise "alexa" against a stored "" looks like a mismatch — which is how
+// switching back to the default ended up reported as a failed save.
+func effectiveWakeWord(name string) string {
+	if name == "" {
+		return defaultWakeWord
+	}
+	return name
+}
+
 // normalizeWakeWord accepts an empty value (meaning "use the default") or one
 // of the models the portal offers.
 func normalizeWakeWord(raw string) (string, error) {

@@ -319,8 +319,9 @@ func (p *portal) saveWakeWord(w http.ResponseWriter, raw string) {
 		http.Error(w, "Kata pemicu tidak dapat dipakai.", http.StatusBadRequest)
 		return
 	}
-	if requested == p.wake || (requested == "" && p.wake == defaultWakeWord) {
-		p.render(w, "Kata pemicu tidak berubah.")
+	if effectiveWakeWord(requested) == effectiveWakeWord(p.wake) {
+		p.render(w, "Kata pemicu tidak berubah: Clova mendengarkan \""+
+			wakeWordPhrase(effectiveWakeWord(p.wake))+"\".")
 		return
 	}
 	if err := p.submit(credentials{WakeOnly: true, WakeWord: requested}); err != nil {
@@ -336,9 +337,11 @@ func (p *portal) saveWakeWord(w http.ResponseWriter, raw string) {
 		http.Error(w, "Kata pemicu gagal disimpan: "+reply.Error+".", http.StatusInternalServerError)
 		return
 	}
-	// The manager reports the value it read back from the file, so the portal
+	// The manager reports the model it read back from the file, so the portal
 	// never claims a model is active when the setting did not reach the flash.
-	if reply.WakeWord != requested {
+	// Compared as models, not as raw strings: the default is stored by removing
+	// the file, so a stored "" and a requested "alexa" are the same choice.
+	if effectiveWakeWord(reply.WakeWord) != effectiveWakeWord(requested) {
 		http.Error(w, "Kata pemicu tidak tersimpan di perangkat.", http.StatusInternalServerError)
 		return
 	}
@@ -374,10 +377,7 @@ func (p *portal) render(w http.ResponseWriter, message string) {
 		Label    string
 		Selected bool
 	}
-	current := p.wake
-	if current == "" {
-		current = defaultWakeWord
-	}
+	current := effectiveWakeWord(p.wake)
 	options := make([]option, 0, len(wakeWordModels))
 	for _, model := range wakeWordModels {
 		options = append(options, option{Name: model.Name, Label: model.Label, Selected: model.Name == current})

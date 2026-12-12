@@ -961,3 +961,91 @@ func TestPortalRejectsUnshippedWakeWord(t *testing.T) {
 		t.Fatalf("wake word endpoint must keep the nonce check, got %d", w.Code)
 	}
 }
+
+// The default wake word is represented by the absence of the file, so the
+// manager reads it back as "" while the portal asked for "alexa". Comparing the
+// raw strings made switching back to Alexa look like a failed save — which is
+// exactly what the on-device portal log showed: "wake word set to alexa" then
+// "reads back as \"\"", three times, with the phone showing an error each time.
+// This drives the real file helpers the manager uses, not a stub.
+func TestPortalSavesDefaultWakeWordAfterSwitchingAway(t *testing.T) {
+	const nonce = "wake-nonce"
+	path := filepath.Join(t.TempDir(), "wakeword.json")
+
+	submitRead, submitWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	replyRead, replyWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer submitWrite.Close()
+	defer replyWrite.Close()
+
+	p := &portal{
+		nonce: nonce, wake: "jarvis", reply: bufio.NewReader(replyRead),
+		submit: func(c credentials) error { return json.NewEncoder(submitWrite).Encode(c) },
+	}
+	go func() {
+		var request credentials
+		if err := json.NewDecoder(submitRead).Decode(&request); err != nil {
+			return
+		}
+		reply := portalReply{}
+		if err := writeWakeWordConfigAt(path, request.WakeWord); err != nil {
+			reply.Error = err.Error()
+		} else {
+			reply.WakeWord = readWakeWordConfigAt(path)
+		}
+		_ = json.NewEncoder(replyWrite).Encode(reply)
+	}()
+
+	form := url.Values{"wakeword": {"alexa"}, "nonce": {nonce}}
+	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-wakeword", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40010"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.Header.Set("Origin", "null")
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("switching back to the default wake word must succeed, got %d: %s", w.Code, w.Body.String())
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("choosing the default must remove the file, stat err = %v", err)
+	}
+	if p.wake != "alexa" {
+		t.Fatalf("portal did not adopt the default wake word: %q", p.wake)
+	}
+}
+
+// Saving the wake word the device already uses is a no-op, and must say so
+// rather than failing the read-back comparison.
+func TestPortalReportsUnchangedDefaultWakeWord(t *testing.T) {
+	const nonce = "wake-nonce"
+	p := &portal{
+		nonce: nonce, wake: "",
+		submit: func(credentials) error {
+			t.Fatal("an unchanged wake word must not be written again")
+			return nil
+		},
+	}
+	form := url.Values{"wakeword": {"alexa"}, "nonce": {nonce}}
+	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-wakeword", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40011"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusOK {
+		t.Fatalf("an unchanged wake word should be a benign no-op, got %d: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "tidak berubah") {
+		t.Fatalf("the portal must say the wake word was already set: %s", w.Body.String())
+	}
+	// The no-op must still tell the user which phrase the device is listening
+	// for; "not changed" on its own reads like a failure on a phone screen.
+	if !strings.Contains(w.Body.String(), "Alexa") {
+		t.Fatalf("the no-op must name the active phrase: %s", w.Body.String())
+	}
+}
