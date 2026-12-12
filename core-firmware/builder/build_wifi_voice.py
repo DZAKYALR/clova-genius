@@ -5,6 +5,11 @@ The prompts shipped with Clova use the Dewi voice (ElevenLabs) for a consistent
 device voice. They are committed under ``core-firmware/wifi-voice`` and simply
 copied here. When that directory is absent (for example in a stripped-down
 checkout) the prompts are regenerated with espeak-ng instead.
+
+Both paths must produce 48 kHz stereo 16-bit PCM. That is the format the Xiaozhi
+client plays the startup chime and the Bluetooth notifications in, and the
+device's ``plughw:0,0`` does not resample: a 16 kHz mono prompt is played at the
+wrong speed and sounds like a chipmunk.
 """
 
 import argparse
@@ -57,7 +62,7 @@ def main() -> None:
             subprocess.run([*command, "-w", source, phrase], check=True)
             subprocess.run(
                 ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", source,
-                 "-ar", "16000", "-ac", "1", args.output / f"{name}.wav"],
+                 "-ar", "48000", "-ac", "2", args.output / f"{name}.wav"],
                 check=True,
             )
 

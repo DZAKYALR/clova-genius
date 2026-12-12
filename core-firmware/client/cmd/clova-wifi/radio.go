@@ -60,16 +60,16 @@ func (r *radio) call(ctx context.Context, name string, args ...string) error {
 	return nil
 }
 
-func (r *radio) start(ctx context.Context, name string, args ...string) (func(), error) {
+func (r *radio) start(ctx context.Context, name string, args ...string) (func(), *limitedDiagnostic, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := r.command(ctx, name, args...)
-	var diagnostic bytes.Buffer
-	if name == "dnsmasq" || name == "hostapd" {
-		cmd.Stderr = &limitedDiagnostic{buffer: &diagnostic}
-	}
+	// Keep the child's diagnostics for failure reporting without hiding them
+	// from the supervisor log.
+	diagnostic := &limitedDiagnostic{buffer: &bytes.Buffer{}}
+	cmd.Stderr = io.MultiWriter(diagnostic, os.Stderr)
 	if err := cmd.Start(); err != nil {
 		cancel()
-		return nil, fmt.Errorf("cannot start %s", name)
+		return nil, diagnostic, fmt.Errorf("cannot start %s", name)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -81,10 +81,10 @@ func (r *radio) start(ctx context.Context, name string, args ...string) (func(),
 		cancel()
 		for _, reason := range []string{"cannot assign requested address", "address already in use", "permission denied", "no such device", "unknown user or group"} {
 			if strings.Contains(strings.ToLower(diagnostic.String()), reason) {
-				return nil, fmt.Errorf("%s exited during startup: %s", name, reason)
+				return nil, diagnostic, fmt.Errorf("%s exited during startup: %s", name, reason)
 			}
 		}
-		return nil, fmt.Errorf("%s exited during startup", name)
+		return nil, diagnostic, fmt.Errorf("%s exited during startup", name)
 	case <-time.After(100 * time.Millisecond):
 	}
 	return func() {
@@ -98,7 +98,7 @@ func (r *radio) start(ctx context.Context, name string, args ...string) (func(),
 			<-done
 		}
 		cancel()
-	}, nil
+	}, diagnostic, nil
 }
 
 func hostapdEnabled(dir string) bool {
@@ -143,6 +143,10 @@ func (d *limitedDiagnostic) Write(p []byte) (int, error) {
 		_, _ = d.buffer.Write(p[:min(left, len(p))])
 	}
 	return len(p), nil
+}
+
+func (d *limitedDiagnostic) String() string {
+	return d.buffer.String()
 }
 
 func (r *radio) isReady() bool {
@@ -233,6 +237,25 @@ func (r *radio) associated(ctx context.Context) string {
 		return id
 	}
 	return ""
+}
+
+func (r *radio) wpaState(ctx context.Context) string {
+	for _, line := range strings.Split(string(r.wpa(ctx, "status")), "\n") {
+		if key, value, ok := strings.Cut(line, "="); ok && key == "wpa_state" {
+			return value
+		}
+	}
+	return "unknown"
+}
+
+// logStationFailure records why a candidate network did not come up. Without
+// this the only symptom is that the AP simply reappears.
+func (r *radio) logStationFailure(ctx context.Context, wpaLog *limitedDiagnostic, state string) {
+	reason := strings.TrimSpace(wpaLog.String())
+	if len(reason) > 600 {
+		reason = reason[len(reason)-600:]
+	}
+	log.Printf("Provisioning: station test failed (wpa_state=%s): %s", state, strings.ReplaceAll(reason, "\n", " | "))
 }
 
 func (r *radio) hasLease(ctx context.Context) bool {
@@ -356,7 +379,7 @@ func (r *radio) station(ctx context.Context, legacy []byte, saved []profile, tri
 		return stationStopped, nil, err
 	}
 	defer os.Remove(path)
-	stopWPA, err := r.start(ctx, "wpa_supplicant", "-D", "nl80211", "-i", device, "-c", path)
+	stopWPA, wpaLog, err := r.start(ctx, "wpa_supplicant", "-D", "nl80211", "-i", device, "-c", path)
 	if err != nil {
 		return stationStopped, nil, err
 	}
@@ -397,7 +420,7 @@ func (r *radio) station(ctx context.Context, legacy []byte, saved []profile, tri
 			current = id
 		}
 		if id != "" && dhcpStop == nil {
-			dhcpStop, err = r.start(ctx, "udhcpc", "-f", "-i", device, "-s", "/usr/share/udhcpc/default.script")
+			dhcpStop, _, err = r.start(ctx, "udhcpc", "-f", "-i", device, "-s", "/usr/share/udhcpc/default.script")
 			if err != nil {
 				return stationStopped, nil, err
 			}
@@ -420,6 +443,7 @@ func (r *radio) station(ctx context.Context, legacy []byte, saved []profile, tri
 			}
 			if time.Since(disconnected) >= timeout {
 				if trial {
+					r.logStationFailure(ctx, wpaLog, r.wpaState(ctx))
 					return stationProvision, nil, nil
 				}
 				return stationProvision, r.scan(ctx), nil
@@ -486,14 +510,24 @@ func voiceDir() string {
 	return "/opt/clova-wifi/voice"
 }
 
-func (r *radio) voice(ctx context.Context, clips ...string) {
+// voiceArgs builds the aplay invocation for the offline prompts. They must be
+// 48 kHz stereo S16_LE: that is the format the Xiaozhi client uses for the
+// startup chime and the Bluetooth notifications, and plughw:0,0 does not
+// resample. Prompts in any other format play at the wrong speed (16 kHz mono
+// came out as a chipmunk).
+func voiceArgs(clips ...string) []string {
 	var paths []string
 	for _, clip := range clips {
 		paths = append(paths, filepath.Join(voiceDir(), clip+".wav"))
 	}
+	return append([]string{"-q", "-B", "100000", "-F", "20000", "-R", "1",
+		"-D", "plughw:0,0", "-t", "wav", "-f", "S16_LE", "-r", "48000", "-c", "2", "--"}, paths...)
+}
+
+func (r *radio) voice(ctx context.Context, clips ...string) {
 	voiceCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	cmd := r.command(voiceCtx, "aplay", append([]string{"-q", "-D", "plughw:0,0", "--"}, paths...)...)
+	cmd := r.command(voiceCtx, "aplay", voiceArgs(clips...)...)
 	var diagnostic bytes.Buffer
 	cmd.Stderr = &limitedDiagnostic{buffer: &diagnostic}
 	if err := cmd.Run(); err != nil && ctx.Err() == nil {
@@ -555,7 +589,7 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 		return credentials{}, err
 	}
 	defer os.Remove(configPath)
-	stopAP, err := r.start(ctx, "hostapd", configPath)
+	stopAP, _, err := r.start(ctx, "hostapd", configPath)
 	if err != nil {
 		return credentials{}, err
 	}
@@ -581,7 +615,7 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 	if err := r.call(ctx, "ip", "-4", "addr", "add", portalHost+"/24", "dev", device); err != nil {
 		return credentials{}, err
 	}
-	stopDNS, err := r.start(ctx, "dnsmasq", "--keep-in-foreground", "--pid-file=", "--conf-file=/dev/null",
+	stopDNS, _, err := r.start(ctx, "dnsmasq", "--keep-in-foreground", "--pid-file=", "--conf-file=/dev/null",
 		"--interface="+device, "--bind-interfaces", "--except-interface=lo", "--listen-address="+portalHost,
 		"--user=nobody", "--group=nogroup",
 		"--no-resolv", "--no-hosts", "--address=/#/"+portalHost,

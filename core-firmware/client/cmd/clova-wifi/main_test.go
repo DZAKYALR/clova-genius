@@ -389,3 +389,148 @@ func TestParseScanFromDevice(t *testing.T) {
 		}
 	}
 }
+
+func TestPortalAcceptsAndroidCaptivePortalPost(t *testing.T) {
+	const nonce = "android-session-nonce"
+	var sent []credentials
+	p := &portal{nonce: nonce, submit: func(c credentials) error { sent = append(sent, c); return nil }}
+	open := httptest.NewRequest(http.MethodGet, "http://"+portalHost+"/", nil)
+	open.RemoteAddr = "192.168.4.10:40001"
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, open)
+	if w.Code != http.StatusOK {
+		t.Fatalf("captive portal page did not render: %d", w.Code)
+	}
+	// Android's captive portal WebView reports the origin as "null" and marks
+	// the submit as cross-site; both used to be rejected with "Sesi portal
+	// tidak valid", which blocked every phone.
+	form := url.Values{"ssid": {"Sh@rkbet"}, "password": {"fixture-passphrase"}, "nonce": {nonce}}
+	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40001"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.Header.Set("Origin", "null")
+	post.Header.Set("Sec-Fetch-Site", "cross-site")
+	w = httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusOK || len(sent) != 1 || sent[0].SSID != "Sh@rkbet" || sent[0].Open {
+		t.Fatalf("Android captive portal post was rejected: code=%d sent=%#v", w.Code, sent)
+	}
+}
+
+func TestPortalRendersTappableNetworks(t *testing.T) {
+	p := &portal{nonce: "tap-nonce", aps: []accessPoint{
+		{Name: "Sh@rkbet", Mode: "WPA2", DBM: "-54"},
+		{Name: "Warung Kopi", Mode: "Terbuka", DBM: "-80"},
+	}}
+	r := httptest.NewRequest(http.MethodGet, "http://"+portalHost+"/", nil)
+	r.RemoteAddr = "192.168.4.10:40002"
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, r)
+	body := w.Body.String()
+	for _, want := range []string{`data-ssid="Sh@rkbet"`, `data-ssid="Warung Kopi"`, `data-open="1"`, `data-open="0"`, "getElementById('ssid')"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("portal page is missing %q", want)
+		}
+	}
+	csp := w.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'nonce-") || strings.Contains(csp, "script-src 'unsafe-inline'") {
+		t.Fatalf("script nonce missing from CSP: %q", csp)
+	}
+	start := strings.Index(csp, "script-src 'nonce-") + len("script-src 'nonce-")
+	scriptNonce := csp[start : start+strings.Index(csp[start:], "'")]
+	if !strings.Contains(body, `<script nonce="`+scriptNonce+`">`) {
+		t.Fatal("script tag does not carry the CSP nonce")
+	}
+}
+
+func TestVoicePromptsUseTheDevicePlaybackFormat(t *testing.T) {
+	args := strings.Join(voiceArgs("start"), " ")
+	for _, want := range []string{"-D plughw:0,0", "-f S16_LE", "-r 48000", "-c 2"} {
+		if !strings.Contains(args, want) {
+			t.Fatalf("aplay arguments are missing %q: %s", want, args)
+		}
+	}
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.wav")
+	writeTestWav(t, good, 48000, 2, 16, 480)
+	if format, err := readWavFormat(good); err != nil || !format.playable() {
+		t.Fatalf("48 kHz stereo prompt rejected: %v %#v", err, format)
+	}
+	// The chipmunk regression: 16 kHz mono is what the device used to be fed.
+	bad := filepath.Join(dir, "bad.wav")
+	writeTestWav(t, bad, 16000, 1, 16, 480)
+	if format, err := readWavFormat(bad); err != nil || format.playable() {
+		t.Fatalf("16 kHz mono prompt accepted: %v %#v", err, format)
+	}
+}
+
+func TestBundledVoicePromptsArePlayable(t *testing.T) {
+	entries, err := os.ReadDir("../../../wifi-voice")
+	if err != nil {
+		t.Skip("bundled prompts are not part of this checkout")
+	}
+	seen := 0
+	for _, entry := range entries {
+		if filepath.Ext(entry.Name()) != ".wav" {
+			continue
+		}
+		format, err := readWavFormat(filepath.Join("../../../wifi-voice", entry.Name()))
+		if err != nil || !format.playable() {
+			t.Fatalf("%s is not a 48 kHz stereo prompt: %v %#v", entry.Name(), err, format)
+		}
+		seen++
+	}
+	if seen < 16 {
+		t.Fatalf("expected 16 bundled prompts, found %d", seen)
+	}
+}
+
+// The IEEE 802.11i test vector for PBKDF2(HMAC-SHA1, passphrase, SSID, 4096, 256).
+func TestProfilePSKMatchesTheStandardVector(t *testing.T) {
+	const want = "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e"
+	if got := encodeProfile(credentials{SSID: "IEEE", Password: "password"}).PSK; got != want {
+		t.Fatalf("derived PSK = %s, want %s", got, want)
+	}
+}
+
+func TestSupplicantUsesTheProvenKeyManagement(t *testing.T) {
+	var buf bytes.Buffer
+	stored := encodeProfile(credentials{SSID: "Sh@rkbet", Password: "fixture-passphrase"})
+	if err := writeSupplicant(&buf, nil, "/tmp/wpa", []profile{stored}); err != nil {
+		t.Fatal(err)
+	}
+	got := buf.String()
+	// The vendor profile that already works on this device sets only
+	// key_mgmt=WPA-PSK; proto/pairwise restrictions only narrowed the set of
+	// networks the wizard could join.
+	if strings.Contains(got, "proto=") || strings.Contains(got, "pairwise=") {
+		t.Fatalf("supplicant config narrows the cipher set: %s", got)
+	}
+	for _, want := range []string{"key_mgmt=WPA-PSK", "scan_ssid=1", "ssid=" + stored.SSID, "psk=" + stored.PSK} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("supplicant config is missing %q: %s", want, got)
+		}
+	}
+}
+
+func writeTestWav(t *testing.T, path string, rate, channels, bits uint16, frames int) {
+	t.Helper()
+	block := int(channels) * int(bits) / 8
+	var buf bytes.Buffer
+	buf.WriteString("RIFF")
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(36+frames*block))
+	buf.WriteString("WAVEfmt ")
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(16))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))
+	_ = binary.Write(&buf, binary.LittleEndian, channels)
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(rate))
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(rate)*uint32(block))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(block))
+	_ = binary.Write(&buf, binary.LittleEndian, bits)
+	buf.WriteString("data")
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(frames*block))
+	buf.Write(make([]byte, frames*block))
+	if err := os.WriteFile(path, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+}

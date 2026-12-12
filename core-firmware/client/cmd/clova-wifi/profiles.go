@@ -117,7 +117,11 @@ func writeSupplicant(w io.Writer, legacy []byte, control string, saved []profile
 		if p.PSK == "" {
 			body.WriteString("key_mgmt=NONE\n")
 		} else {
-			fmt.Fprintf(&body, "key_mgmt=WPA-PSK\nproto=RSN\npairwise=CCMP\npsk=%s\n", p.PSK)
+			// key_mgmt=WPA-PSK with no proto or pairwise restriction is the
+			// combination the vendor profile uses and that is proven on this
+			// device; forcing proto=RSN/pairwise=CCMP only narrowed the set of
+			// networks the wizard could join.
+			fmt.Fprintf(&body, "key_mgmt=WPA-PSK\npsk=%s\n", p.PSK)
 		}
 		body.WriteString("}\n")
 	}

@@ -258,9 +258,18 @@ func main() {
 			}
 		}
 		for _, clip := range []string{"start", "retry", "testing", "saved", "timeout", "cancel", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"} {
-			info, err := os.Stat(filepath.Join(voiceDir(), clip+".wav"))
+			path := filepath.Join(voiceDir(), clip+".wav")
+			info, err := os.Stat(path)
 			if err != nil || !info.Mode().IsRegular() || info.Size() <= 44 {
 				log.Fatal("required offline voice prompt missing: ", clip)
+			}
+			format, err := readWavFormat(path)
+			if err != nil {
+				log.Fatal("unreadable voice prompt ", clip, ": ", err)
+			}
+			if !format.playable() {
+				log.Fatalf("voice prompt %s is not 48 kHz stereo 16-bit PCM (rate=%d channels=%d bits=%d)",
+					clip, format.rate, format.channels, format.bits)
 			}
 		}
 		return

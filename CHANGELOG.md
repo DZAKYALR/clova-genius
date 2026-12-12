@@ -13,9 +13,14 @@ All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional 
 - **Wi-Fi AP Provisioning (Clova #1):** Holding Mute for five seconds opens an **open (no password)** `Clova-Setup-xxxx` hotspot with a captive portal at `192.168.4.1`; a short Mute press still toggles mute on release. The device opens the AP automatically after 60 s without a working saved network, blinks the LED blue while the AP is up, and closes the session after five minutes.
   - The portal lists scanned networks **sorted strongest signal first** and still accepts a manual SSID for hidden networks; open and WPA2-PSK targets are supported. A candidate is only saved after it obtains a lease and a default route; failures reopen the same AP, and cancel/timeout return the device to the previous network.
   - New profiles are stored atomically in `/etc/xiaozhi/wifi-profiles.json` (mode `0600`, max 8) while the legacy `wpa_clova.conf` blocks stay in use. The manager never writes Xiaozhi config, identity, activation, Genius, wake word or Bluetooth pairing.
-  - The offline Indonesian prompts now use the **Dewi voice** (`core-firmware/wifi-voice`, 16 kHz mono), matching the welcome and BT notifications.
+  - The offline Indonesian prompts now use the **Dewi voice** (`core-firmware/wifi-voice`, **48 kHz stereo S16_LE**), matching the welcome and BT notifications.
   - `S99xiaozhi` stops the vendor supplicant before handing `wlan0` to the manager, and no longer plays its own startup chime (the client's chime + welcome already runs once per cold boot).
   - See `docs/WIFI-PROVISIONING.md` and `docs/WIFI-PROVISIONING-AUDIT.md`.
+  - **Hardware-validation fixes (2026-12-12, first phone test):**
+    - **Android phones could not save a network.** The portal rejected the captive-portal WebView's POST — Android sends `Origin: null` and `Sec-Fetch-Site: cross-site` — with "Sesi portal tidak valid", so the device never tried the credentials. Only an explicitly foreign origin is rejected now; the single-use nonce remains the CSRF protection. Verified over real HTTP against the old binary (403) and the new one (200 + hand-off).
+    - **Scanned networks were not tappable.** The list is now a set of buttons: tapping one fills the SSID field, ticks "open network" when appropriate and moves focus to the password field. The page script is served under a CSP `script-src 'nonce-…'` instead of `unsafe-inline`.
+    - **Prompts sounded like a chipmunk.** The 16 kHz mono WAVs played ~1.65× too fast on `plughw:0,0`, which does not resample. Every prompt is now 48 kHz stereo S16_LE — the same format as the startup chime and BT notifications — and is played with the client's own aplay arguments. `clova-wifi check` now fails if a prompt is not 48 kHz stereo 16-bit.
+    - **Candidate networks could be rejected too eagerly.** The generated supplicant block dropped `proto=RSN`/`pairwise=CCMP` and now matches the vendor profile exactly (`key_mgmt=WPA-PSK`), which is the combination proven on this device. A failed candidate now logs `station test failed (wpa_state=…)` with the supplicant's own reason.
 
 ## [1.0.0] — 2026-12-10 (Stable Public Release)
 
