@@ -4,9 +4,16 @@ Firmware **Clova Xiaozhi Edition v1.0** dan **Native Windows 10/11 64-bit GUI In
 
 [Lihat foto dan spesifikasi speaker CLOVA ON+ (NL-S300KRL) di LG U+](https://www.lguplus.com/smart-home/device/IOT1000114)
 
-<img src="docs/images/clova-on-plus.jpg" alt="Speaker Clova ON+ dengan LED hijau" width="360">
-
-![Tampilan Clova Xiaozhi Installer v1.0 di Windows](docs/images/windows-installer-v1.0.png)
+<table>
+  <tr>
+    <th>Speaker Clova ON+</th>
+    <th>Installer Windows</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/images/clova-on-plus.jpg"><img src="docs/images/clova-on-plus.jpg" alt="Speaker Clova ON+ dengan LED hijau" width="135"></a></td>
+    <td align="center"><a href="docs/images/windows-installer-v1.0.png"><img src="docs/images/windows-installer-v1.0.png" alt="Tampilan Clova Xiaozhi Installer v1.0 di Windows" width="180"></a></td>
+  </tr>
+</table>
 
 ## Unduh Installer Windows v1.0
 
