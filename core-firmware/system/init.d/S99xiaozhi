@@ -7,6 +7,8 @@ CLIENT_BIN=/usr/local/bin/clova-xiaozhi-v2
 LOGFILE=/tmp/xiaozhi-live.log
 KWSLOG=/tmp/kws-mww.log
 PIDFILE=/var/run/clova-xiaozhi-sup.pid
+WIFI_BIN=/opt/clova-wifi/bin/clova-wifi
+WIFI_STATE=/tmp/clova-wifi
 
 enable_speaker_amp() {
   AMP_PIN=413
@@ -80,6 +82,48 @@ warmup_alsa_pdm() {
   /usr/bin/arecord -q -D hw:0,2 -t raw -f S32_LE -r 48000 -c 2 -d 1 /dev/null 2>/dev/null || true
 }
 
+rotate_logs() {
+  if [ -f "$LOGFILE" ] && [ "$(wc -c < "$LOGFILE")" -gt 153600 ]; then
+    tail -n 200 "$LOGFILE" > "${LOGFILE}.tmp" && mv "${LOGFILE}.tmp" "$LOGFILE"
+  fi
+  if [ -f "$KWSLOG" ] && [ "$(wc -c < "$KWSLOG")" -gt 65536 ]; then
+    tail -n 100 "$KWSLOG" > "${KWSLOG}.tmp" && mv "${KWSLOG}.tmp" "$KWSLOG"
+  fi
+}
+
+start_client() {
+  echo "=== [SUPERVISOR] starting $CLIENT_BIN ($(date -u +%H:%M:%S)) ===" >> "$LOGFILE"
+  exec env GOGC=50 IDLE_STANDBY_TIMEOUT=30 WAKE_WAIT_MS=8000 SILENCE_STOP_MS=1200 MIC_GAIN=2.5 \
+    "$CLIENT_BIN" -iface wlan0 >> "$LOGFILE" 2>&1
+}
+
+run_managed_wifi() {
+  (umask 077; mkdir -p "$WIFI_STATE") || return 1
+  rm -f "$WIFI_STATE/station-ready" "$WIFI_STATE/client-running"
+  "$WIFI_BIN" >> /tmp/clova-wifi.log 2>&1 &
+  wifi_pid=$!
+  client_pid=
+  trap 'kill "$wifi_pid" 2>/dev/null; [ -z "$client_pid" ] || kill "$client_pid" 2>/dev/null; wait "$wifi_pid"; rm -f "$WIFI_STATE/client-running"; exit 0' TERM INT HUP
+  while kill -0 "$wifi_pid" 2>/dev/null; do
+    if [ ! -f "$WIFI_STATE/station-ready" ]; then sleep 1; continue; fi
+    touch "$WIFI_STATE/client-running"
+    if [ ! -f "$WIFI_STATE/station-ready" ]; then rm -f "$WIFI_STATE/client-running"; continue; fi
+    rotate_logs
+    (CLOVA_WIFI_PROVISIONING=1; export CLOVA_WIFI_PROVISIONING; start_client) &
+    client_pid=$!
+    while [ -f "$WIFI_STATE/station-ready" ] && kill -0 "$wifi_pid" 2>/dev/null && kill -0 "$client_pid" 2>/dev/null; do sleep 1; done
+    kill "$client_pid" 2>/dev/null || true
+    wait "$client_pid" 2>/dev/null || true
+    client_pid=
+    cleanup_children
+    rm -f "$WIFI_STATE/client-running"
+    sleep 1
+  done
+  wait "$wifi_pid" 2>/dev/null || true
+  trap - TERM INT HUP
+  return 1
+}
+
 run_supervisor() {
   mkdir -p /etc/xiaozhi /tmp
   enable_speaker_amp
@@ -87,29 +131,24 @@ run_supervisor() {
   /usr/local/bin/clova-led yellow
   # Allow S45asound & S42wifi to finish settling before taking over wlan0/ALSA
   sleep 3
-  if ! wlan_has_ip; then
-    killall -9 rootApp hostapd wpa_supplicant dnsmasq dhcpcd udhcpc udhcpd 2>/dev/null || true
-    sleep 1
-  else
-    killall -9 rootApp 2>/dev/null || true
-  fi
+  killall -9 rootApp 2>/dev/null || true
   warmup_alsa_pdm
+  if [ -x "$WIFI_BIN" ] && "$WIFI_BIN" check >> /tmp/clova-wifi.log 2>&1; then
+    run_managed_wifi
+    echo "[WIFI] Managed Wi-Fi stopped; resuming legacy station" >> "$LOGFILE"
+  fi
+  if ! wlan_has_ip; then
+    killall -9 hostapd wpa_supplicant dnsmasq dhcpcd udhcpc udhcpd 2>/dev/null || true
+    sleep 1
+  fi
 
   while true; do
     enable_speaker_amp
     /usr/local/bin/clova-led yellow
     ensure_wifi
 
-    if [ -f "$LOGFILE" ] && [ "$(wc -c < "$LOGFILE")" -gt 153600 ]; then
-      tail -n 200 "$LOGFILE" > "${LOGFILE}.tmp" && mv "${LOGFILE}.tmp" "$LOGFILE"
-    fi
-    if [ -f "$KWSLOG" ] && [ "$(wc -c < "$KWSLOG")" -gt 65536 ]; then
-      tail -n 100 "$KWSLOG" > "${KWSLOG}.tmp" && mv "${KWSLOG}.tmp" "$KWSLOG"
-    fi
-
-    echo "=== [SUPERVISOR] starting $CLIENT_BIN ($(date -u +%H:%M:%S)) ===" >> "$LOGFILE"
-    env GOGC=50 IDLE_STANDBY_TIMEOUT=30 WAKE_WAIT_MS=8000 SILENCE_STOP_MS=1200 MIC_GAIN=2.5 \
-      "$CLIENT_BIN" -iface wlan0 >> "$LOGFILE" 2>&1
+    rotate_logs
+    (start_client)
 
     cleanup_children
     echo "=== [SUPERVISOR] $CLIENT_BIN exited, restarting in 3s ===" >> "$LOGFILE"

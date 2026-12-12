@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"clova-xiaozhi-v2/internal/mutegesture"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -30,18 +31,18 @@ import (
 )
 
 const (
-	otaURL            = "https://api.tenclass.net/xiaozhi/ota/"
-	defaultWSURL      = "wss://api.tenclass.net/xiaozhi/v1/"
-	userAgent         = "clova-on-a113x/1.6.0"
-	frameSamples      = 960  // 60ms @ 16kHz
-	frameBytes        = 1920 // 960 * 2 bytes (S16_LE mono)
-	preRollMaxFrames  = 6    // 360ms pre-roll so first syllable is never clipped
-	dcAlpha           = 0.995
-	keyTalk           = 114
-	keyVolUp          = 109
-	keyVolDown        = 107
-	keyMute           = 112
-	keyBluetooth      = 111
+	otaURL           = "https://api.tenclass.net/xiaozhi/ota/"
+	defaultWSURL     = "wss://api.tenclass.net/xiaozhi/v1/"
+	userAgent        = "clova-on-a113x/1.6.0"
+	frameSamples     = 960  // 60ms @ 16kHz
+	frameBytes       = 1920 // 960 * 2 bytes (S16_LE mono)
+	preRollMaxFrames = 6    // 360ms pre-roll so first syllable is never clipped
+	dcAlpha          = 0.995
+	keyTalk          = 114
+	keyVolUp         = 109
+	keyVolDown       = 107
+	keyMute          = mutegesture.Key
+	keyBluetooth     = 111
 )
 
 type State int32
@@ -466,18 +467,22 @@ func (d *DCBlocker) Process(in []byte, out []byte) FrameMetrics {
 // ---------- Config, Identity & OTA ----------
 
 type ClovaConfig struct {
-	OTAURL           string `json:"ota_url,omitempty"`
-	WSURL            string `json:"ws_url,omitempty"`
-	DevicePlaneWSURL string `json:"device_plane_ws_url,omitempty"`
-	GeniusWSURL      string `json:"genius_device_ws_url,omitempty"`
-	DeviceName       string `json:"device_name,omitempty"`
-	MCPEndpoint      string `json:"mcp_endpoint,omitempty"`
+	OTAURL           string  `json:"ota_url,omitempty"`
+	WSURL            string  `json:"ws_url,omitempty"`
+	DevicePlaneWSURL string  `json:"device_plane_ws_url,omitempty"`
+	GeniusWSURL      string  `json:"genius_device_ws_url,omitempty"`
+	DeviceName       string  `json:"device_name,omitempty"`
+	MCPEndpoint      string  `json:"mcp_endpoint,omitempty"`
+	WakeWord         string  `json:"wake_word,omitempty"`
+	WakeCutoff       float64 `json:"wake_cutoff,omitempty"`
+	WakeWindow       int     `json:"wake_window,omitempty"`
 }
 
 func loadClovaConfig() *ClovaConfig {
 	cfg := &ClovaConfig{
 		OTAURL:     otaURL,
 		DeviceName: "clova-on-plus",
+		WakeWord:   "alexa",
 	}
 	if b, err := os.ReadFile("/etc/xiaozhi/config.json"); err == nil {
 		var parsed ClovaConfig
@@ -492,9 +497,79 @@ func loadClovaConfig() *ClovaConfig {
 				cfg.DeviceName = strings.TrimSpace(parsed.DeviceName)
 			}
 			cfg.MCPEndpoint = strings.TrimSpace(parsed.MCPEndpoint)
+			if strings.TrimSpace(parsed.WakeWord) != "" {
+				cfg.WakeWord = strings.ToLower(strings.TrimSpace(parsed.WakeWord))
+			}
+			if parsed.WakeCutoff > 0 && parsed.WakeCutoff < 1.0 {
+				cfg.WakeCutoff = parsed.WakeCutoff
+			}
+			if parsed.WakeWindow >= 1 && parsed.WakeWindow <= 20 {
+				cfg.WakeWindow = parsed.WakeWindow
+			}
 		}
 	}
+	if ew := strings.ToLower(strings.TrimSpace(os.Getenv("CLOVA_WAKE_WORD"))); ew != "" {
+		cfg.WakeWord = ew
+	}
 	return cfg
+}
+
+type kwsLaunchSpec struct {
+	Name      string
+	ModelPath string
+	Cutoff    float64
+	Window    int
+	FellBack  bool
+}
+
+func resolveWakeWordSpec(cfg *ClovaConfig) kwsLaunchSpec {
+	name := "alexa"
+	if cfg != nil && cfg.WakeWord != "" {
+		switch strings.ToLower(strings.TrimSpace(cfg.WakeWord)) {
+		case "alexa", "clova", "nara":
+			name = strings.ToLower(strings.TrimSpace(cfg.WakeWord))
+		}
+	}
+	spec := kwsLaunchSpec{
+		Name:      name,
+		ModelPath: filepath.Join("/opt/mww/model", name+".tflite"),
+		Cutoff:    0.90,
+		Window:    5,
+	}
+	if st, err := os.Stat(spec.ModelPath); err != nil || st.Size() < 1024 {
+		if name != "alexa" {
+			spec.FellBack = true
+			spec.Name = "alexa"
+			spec.ModelPath = "/opt/mww/model/alexa.tflite"
+		}
+	}
+	// Read model-specific defaults from /opt/mww/model/<name>.json if available
+	metaPath := filepath.Join("/opt/mww/model", spec.Name+".json")
+	if b, err := os.ReadFile(metaPath); err == nil {
+		var meta struct {
+			Micro struct {
+				ProbabilityCutoff float64 `json:"probability_cutoff"`
+				SlidingWindowSize int     `json:"sliding_window_size"`
+			} `json:"micro"`
+		}
+		if json.Unmarshal(b, &meta) == nil {
+			if meta.Micro.ProbabilityCutoff > 0 && meta.Micro.ProbabilityCutoff < 1.0 {
+				spec.Cutoff = meta.Micro.ProbabilityCutoff
+			}
+			if meta.Micro.SlidingWindowSize >= 1 && meta.Micro.SlidingWindowSize <= 20 {
+				spec.Window = meta.Micro.SlidingWindowSize
+			}
+		}
+	}
+	if cfg != nil && !spec.FellBack {
+		if cfg.WakeCutoff > 0 && cfg.WakeCutoff < 1.0 {
+			spec.Cutoff = cfg.WakeCutoff
+		}
+		if cfg.WakeWindow >= 1 && cfg.WakeWindow <= 20 {
+			spec.Window = cfg.WakeWindow
+		}
+	}
+	return spec
 }
 
 func generateUUIDv4() string {
@@ -685,17 +760,18 @@ func checkOTA(endpoint, deviceID, clientID string) (*OTAResponse, error) {
 // ---------- Main Clova Client Controller ----------
 
 type ClovaApp struct {
-	iface     string
-	otaURL    string
-	deviceID  string
-	clientID  string
-	wsURL     string
-	wsToken   string
-	player    *AudioPlayer
-	media     *MediaPlayer
-	genius    *GeniusPlaneClient
-	greetRaw  []byte
-	byeRaw    []byte
+	iface    string
+	otaURL   string
+	deviceID string
+	clientID string
+	wsURL    string
+	wsToken  string
+	kwsSpec  kwsLaunchSpec
+	player   *AudioPlayer
+	media    *MediaPlayer
+	genius   *GeniusPlaneClient
+	greetRaw []byte
+	byeRaw   []byte
 
 	stateInt           atomic.Int32
 	micMuted           atomic.Bool
@@ -727,9 +803,9 @@ type ClovaApp struct {
 	idleStandbySec        int
 	processingWatchdogSec int
 	wakeWaitMs            int
-	silenceMs      int
-	maxUtteranceMs int
-	micGain        float64
+	silenceMs             int
+	maxUtteranceMs        int
+	micGain               float64
 
 	// Channels
 	wakeCh   chan string
@@ -1520,6 +1596,9 @@ func (a *ClovaApp) startButtonListener() {
 		var btPressed bool
 		var btHoldGen uint64
 		var lastOtherKeyTime time.Time
+		var mutePress mutegesture.Press
+		muteOnRelease := os.Getenv("CLOVA_WIFI_PROVISIONING") == "1"
+		inputLost := false
 
 		var talkClickMu sync.Mutex
 		var talkClicks int
@@ -1571,14 +1650,46 @@ func (a *ClovaApp) startButtonListener() {
 
 		for {
 			if _, err := io.ReadFull(f, ev); err != nil {
+				mutePress.Reset()
 				time.Sleep(200 * time.Millisecond)
 				continue
 			}
 			evType := binary.LittleEndian.Uint16(ev[16:18])
 			code := binary.LittleEndian.Uint16(ev[18:20])
 			val := int32(binary.LittleEndian.Uint32(ev[20:24]))
+			if evType == 0 && code == 3 { // SYN_DROPPED
+				mutePress.Reset()
+				inputLost = true
+			}
+			if inputLost {
+				if evType == 0 && code == 0 { // SYN_REPORT
+					inputLost = false
+				}
+				continue
+			}
 			if evType != 1 { // EV_KEY only
 				continue
+			}
+			if muteOnRelease && code == keyMute {
+				switch val {
+				case 1:
+					mutePress.Down(time.Now())
+					btHoldMu.Lock()
+					lastOtherKeyTime = time.Now()
+					btPressed = false
+					btHoldGen++
+					btHoldMu.Unlock()
+					continue
+				case 0:
+					if !mutePress.Up(time.Now()) {
+						continue
+					}
+					val = 1 // Handle a short press through the existing mute branch.
+				default:
+					continue
+				}
+			} else if val == 1 {
+				mutePress.Reset()
 			}
 			// Handle Bluetooth button (keycode=111) with 500ms hold debounce so resistor-ladder
 			// ADC voltage transitions from +/-/mute NEVER falsely disconnect Bluetooth!
@@ -1678,6 +1789,17 @@ func (a *ClovaApp) startButtonListener() {
 					continue
 				}
 				muted := !a.micMuted.Load()
+				if muteOnRelease {
+					var err error
+					if muted {
+						err = os.WriteFile(mutegesture.MutedFile, nil, 0600)
+					} else {
+						err = os.Remove(mutegesture.MutedFile)
+					}
+					if err != nil && !os.IsNotExist(err) {
+						fmt.Println("[BTN] Status mute sesaat tidak dapat disimpan")
+					}
+				}
 				a.micMuted.Store(muted)
 				fmt.Printf("[BTN] Mic Mute -> %v\n", muted)
 				if muted {
@@ -1709,23 +1831,75 @@ func (a *ClovaApp) runMicLoop() error {
 		return fmt.Errorf("pcm2opus: %w", err)
 	}
 
-	// Start microWakeWord Alexa subprocess (/usr/bin/kws_stdin)
+	// Start microWakeWord subprocess (selected model: clova / nara / alexa, automatic fallback to alexa.tflite)
 	// Override KWS_GAIN=1.5 because our DCBlocker already applies clean 2.5x gain
-	kwsCmd := exec.Command("/usr/bin/kws_stdin")
-	kwsCmd.Env = append(os.Environ(), "KWS_GAIN=1.5")
-	kwsIn, err := kwsCmd.StdinPipe()
-	var kwsOut io.ReadCloser
-	if err == nil {
-		kwsOut, err = kwsCmd.StdoutPipe()
+	startKWS := func(spec kwsLaunchSpec) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
+		var cmd *exec.Cmd
+		if _, err := os.Stat("/opt/mww/lib/ld-linux-aarch64.so.1"); err == nil {
+			cmd = exec.Command(
+				"/opt/mww/lib/ld-linux-aarch64.so.1",
+				"--library-path", "/opt/mww/lib",
+				"/opt/mww/bin/kws_stdin",
+				spec.ModelPath,
+				"/opt/mww/lib/libtensorflowlite_c.so",
+			)
+		} else {
+			cmd = exec.Command("/usr/bin/kws_stdin")
+		}
+		cmd.Env = append(os.Environ(),
+			"KWS_NAME="+strings.ToUpper(spec.Name),
+			fmt.Sprintf("KWS_CUTOFF=%.3f", spec.Cutoff),
+			fmt.Sprintf("KWS_WINDOW=%d", spec.Window),
+			"KWS_GAIN=1.5",
+			"KWS_THREADS=1",
+			"KWS_COOLDOWN_MS=1500",
+			"KWS_PAUSE_RESET_MS=400",
+			"KWS_DEBUG=1",
+		)
+		if spec.Name != "alexa" {
+			// With no PCM input, kws_stdin exits after initializing the model.
+			probeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			probe := exec.CommandContext(probeCtx, cmd.Path, cmd.Args[1:]...)
+			probe.Env = cmd.Env
+			err := probe.Run()
+			cancel()
+			if err != nil {
+				return nil, nil, nil, fmt.Errorf("inisialisasi model: %w", err)
+			}
+		}
+		if lf, lerr := os.OpenFile("/tmp/kws-mww.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); lerr == nil {
+			cmd.Stderr = lf
+		}
+		inP, err := cmd.StdinPipe()
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		outP, err := cmd.StdoutPipe()
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if err := cmd.Start(); err != nil {
+			return nil, nil, nil, err
+		}
+		return cmd, inP, outP, nil
 	}
-	if err == nil {
-		err = kwsCmd.Start()
+
+	activeSpec := a.kwsSpec
+	if activeSpec.FellBack {
+		fmt.Printf("[KWS] Model kustom tidak ditemukan -> fallback otomatis ke Alexa (%s)\n", activeSpec.ModelPath)
+	}
+	kwsCmd, kwsIn, kwsOut, err := startKWS(activeSpec)
+	if err != nil && activeSpec.Name != "alexa" {
+		fmt.Printf("[KWS] Gagal start model '%s' (%v) -> fallback otomatis ke Alexa\n", activeSpec.Name, err)
+		activeSpec = kwsLaunchSpec{Name: "alexa", ModelPath: "/opt/mww/model/alexa.tflite", Cutoff: 0.90, Window: 5, FellBack: true}
+		kwsCmd, kwsIn, kwsOut, err = startKWS(activeSpec)
 	}
 	if err != nil {
 		fmt.Printf("[KWS] Gagal start kws_stdin (%v), fallback ke tombol 'o'\n", err)
 		kwsIn = nil
 	} else {
-		fmt.Println("[KWS] Wake word lokal aktif (Alexa / microWakeWord)")
+		fmt.Printf("[KWS] Wake word lokal aktif (%s / microWakeWord, model=%s, cutoff=%.2f, win=%d)\n",
+			strings.ToUpper(activeSpec.Name), activeSpec.ModelPath, activeSpec.Cutoff, activeSpec.Window)
 		go func() {
 			sc := bufio.NewScanner(kwsOut)
 			for sc.Scan() {
@@ -2110,27 +2284,33 @@ func main() {
 	byeRaw, _ := os.ReadFile("/opt/xiaozhi/sounds/goodbye.raw")
 	fmt.Printf("[AUDIO] Sounds loaded: greet=%d bytes, goodbye=%d bytes\n", len(greetRaw), len(byeRaw))
 
+	kwsSpec := resolveWakeWordSpec(cfg)
 	app := &ClovaApp{
-		iface:          *iface,
-		otaURL:         cfg.OTAURL,
-		deviceID:       devID,
-		clientID:       cliID,
-		wsURL:          ota.WebSocket.URL,
-		wsToken:        ota.WebSocket.Token,
-		player:         NewAudioPlayer(),
-		greetRaw:       greetRaw,
-		byeRaw:         byeRaw,
+		iface:                 *iface,
+		otaURL:                cfg.OTAURL,
+		deviceID:              devID,
+		clientID:              cliID,
+		wsURL:                 ota.WebSocket.URL,
+		wsToken:               ota.WebSocket.Token,
+		kwsSpec:               kwsSpec,
+		player:                NewAudioPlayer(),
+		greetRaw:              greetRaw,
+		byeRaw:                byeRaw,
 		idleStandbySec:        envIntDef("IDLE_STANDBY_TIMEOUT", 30),
 		processingWatchdogSec: envIntDef("PROC_WATCHDOG_SEC", 40),
 		wakeWaitMs:            envIntDef("WAKE_WAIT_MS", 8000),
-		silenceMs:      envIntDef("SILENCE_STOP_MS", 1200),
-		maxUtteranceMs: envIntDef("MAX_UTTERANCE_MS", 25000),
-		micGain:        envFloatDef("MIC_GAIN", 2.5),
-		wakeCh:         make(chan string, 4),
-		btnOCh:         make(chan struct{}, 4),
-		btVolCh:        make(chan int, 2),
+		silenceMs:             envIntDef("SILENCE_STOP_MS", 1200),
+		maxUtteranceMs:        envIntDef("MAX_UTTERANCE_MS", 25000),
+		micGain:               envFloatDef("MIC_GAIN", 2.5),
+		wakeCh:                make(chan string, 4),
+		btnOCh:                make(chan struct{}, 4),
+		btVolCh:               make(chan int, 2),
 	}
 	app.genius = NewGeniusPlaneClient(app, cfg)
+	if os.Getenv("CLOVA_WIFI_PROVISIONING") == "1" {
+		_, err := os.Stat(mutegesture.MutedFile)
+		app.micMuted.Store(!os.IsNotExist(err))
+	}
 	app.media = NewMediaPlayer(app.player.mixer, func(state, url, title, kind, errMsg string) {
 		app.genius.SendPlaybackEvent(state, url, title, kind, errMsg)
 		if state == "completed" || state == "error" {
