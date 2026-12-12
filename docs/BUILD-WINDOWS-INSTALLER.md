@@ -28,7 +28,7 @@ aarch64-buildroot-linux-gnu-gcc -O2 -shared -fPIC \
   core-firmware/bluetooth/src/clova_bt_eq.c -lm -o clova_bt_eq.so
 ```
 
-## 3. Build Public Firmware Rootfs (`clova-xiaozhi-v1.0-rootfs.tar.gz`)
+## 3. Build Public Firmware Rootfs (`clova-xiaozhi-<versi>-rootfs.tar.gz`)
 
 Builder melakukan filter DLP otomatis agar tidak ada kredensial Wi-Fi, aktivasi Xiaozhi, kunci SSH, maupun domain privat yang masuk ke image publik:
 
@@ -40,8 +40,31 @@ python3 core-firmware/builder/build_public_rootfs.py \
   --stage-bt /path/to/stage-bt/opt/bt \
   --stage-ssh /path/to/stage-ssh/opt/ssh \
   --sounds-dir /path/to/sounds-tenclass \
-  --output release/firmware/clova-xiaozhi-v1.0-rootfs.tar.gz
+  --mww-model-dir /path/to/mww-models \
+  --version 1.1.0 \
+  --output release/firmware/clova-xiaozhi-v1.1-rootfs.tar.gz
 ```
+
+`--mww-model-dir` harus berisi `alexa.json`, `alexa.tflite`, `jarvis.json`, dan
+`jarvis.tflite`. Keempatnya **dikirim eksplisit** dan salinan dari base rootfs
+dibuang, sehingga image selalu membawa manifest kata pemicu yang sudah
+dikalibrasi (`jarvis.json` → `probability_cutoff` 0.9). Tanpa ini, perangkat yang
+di-flash ulang akan memakai cutoff apa pun yang kebetulan ada di base.
+
+Untuk Wi-Fi provisioning, tambahkan `--wifi-bin`, `--wifi-firewall-bin`, dan
+`--wifi-voice-dir` (folder berisi 16 prompt `start`, `retry`, `testing`, `saved`,
+`timeout`, `cancel`, dan `0`–`9`, semuanya **48 kHz stereo S16_LE**).
+
+Guard keluaran dapat diuji tanpa membangun apa pun:
+
+```bash
+python3 core-firmware/builder/build_public_rootfs.py --self-test
+```
+
+Yang diperiksa: cutoff Jarvis harus 0.9 (0.97/0.95/0.85 ditolak), manifest yang
+tidak terbaca ditolak, entri wajib yang hilang ditolak, preset EQ Bluetooth harus
+utuh, dan format prompt Wi-Fi harus benar. Build dengan input yang sama
+menghasilkan byte yang sama, jadi hash di `SHA256SUMS.txt` dapat direproduksi.
 
 ## 4. Build Windows-Native RNDIS RAM-Boot Initrd (`initrd-clova-installer.cpio.gz`)
 
@@ -62,17 +85,21 @@ cd windows-installer
 ```
 
 Langkah internal skrip:
-1. Menghasilkan `cmd/installer/rsrc_windows_amd64.syso` (manifest UAC `requireAdministrator` + ComCtl32 v6 + DPI `PerMonitorV2`).
+1. Menghasilkan `cmd/installer/rsrc_windows_amd64.syso` (manifest UAC `requireAdministrator` + ComCtl32 v6 + DPI `PerMonitorV2`). Deskripsi manifest dibaca dari `internal/edition/edition.go`, jadi versi tidak bisa tertinggal.
 2. Menjalankan unit test Go (`go test -v ./...`).
 3. Menjalankan analisis statis target Windows (`GOOS=windows GOARCH=amd64 go vet ./...`).
-4. Kompilasi binary native Windows PE64 GUI (`CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-H=windowsgui -s -w"`).
+4. Kompilasi binary native Windows PE64 GUI (`CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags="-H=windowsgui -s -w"`).
+
+Versi produk ada di satu tempat: `windows-installer/internal/edition/edition.go`
+(`Version` dan `Name`). GUI, log, metadata backup, dan manifest memakai nilai itu.
 
 ## 6. Struktur Folder Distribusi Portable Windows
 
 ```text
-Clova-Xiaozhi-v1.0-Windows-x64/
+Clova-Xiaozhi-v1.1-Windows-x64/
 ├── ClovaXiaozhiInstaller.exe
 ├── README-WINDOWS.txt
+├── LICENSES.txt
 ├── drivers/
 │   └── zadig-2.9.exe
 └── firmware/
@@ -80,5 +107,10 @@ Clova-Xiaozhi-v1.0-Windows-x64/
     ├── clova-128m-final.dtb
     ├── vmlinuz-6.12.32-current-meson64
     ├── initrd-clova-installer.cpio.gz
-    └── clova-xiaozhi-v1.0-rootfs.tar.gz
+    └── clova-xiaozhi-v1.1-rootfs.tar.gz
 ```
+
+Installer menemukan rootfs lewat pola `clova-xiaozhi-*-rootfs.tar.gz`, bukan nama
+yang di-hardcode, sehingga versi berikutnya tidak perlu mengubah kode. Tepat satu
+file rootfs harus ada di `firmware/`; nol atau dua file membuat proses berhenti
+sebelum menulis apa pun ke NAND.
