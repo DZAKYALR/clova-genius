@@ -524,10 +524,42 @@ func loadClovaConfig() *ClovaConfig {
 			}
 		}
 	}
+	// Same for the wake word: the portal and the Windows installer write it to
+	// its own file, so config.json stays untouched.
+	if b, err := os.ReadFile("/etc/xiaozhi/wakeword.json"); err == nil {
+		var parsed struct {
+			WakeWord string `json:"wake_word"`
+		}
+		if json.Unmarshal(b, &parsed) == nil {
+			if chosen := normalizeWakeWordName(parsed.WakeWord); chosen != "" {
+				cfg.WakeWord = chosen
+			}
+		}
+	}
 	if ew := strings.ToLower(strings.TrimSpace(os.Getenv("CLOVA_WAKE_WORD"))); ew != "" {
 		cfg.WakeWord = ew
 	}
 	return cfg
+}
+
+// mwwModelDir is where the microWakeWord models live. It is a variable so the
+// resolution rules can be tested without a device.
+var mwwModelDir = "/opt/mww/model"
+
+// wakeWordModels are the models the device ships in /opt/mww/model and that
+// the existing kws_stdin engine can load. Only one is ever active.
+var wakeWordModels = []string{"alexa", "jarvis"}
+
+// normalizeWakeWordName returns a supported model name, or "" when the value is
+// empty or unknown so the caller keeps the default.
+func normalizeWakeWordName(raw string) string {
+	value := strings.ToLower(strings.TrimSpace(raw))
+	for _, name := range wakeWordModels {
+		if value == name {
+			return name
+		}
+	}
+	return ""
 }
 
 // validServerURL accepts only a plain http(s) endpoint. https is always used
@@ -564,28 +596,37 @@ type kwsLaunchSpec struct {
 }
 
 func resolveWakeWordSpec(cfg *ClovaConfig) kwsLaunchSpec {
+	requested := ""
+	if cfg != nil {
+		requested = strings.ToLower(strings.TrimSpace(cfg.WakeWord))
+	}
 	name := "alexa"
-	if cfg != nil && cfg.WakeWord != "" {
-		switch strings.ToLower(strings.TrimSpace(cfg.WakeWord)) {
-		case "alexa", "clova", "nara":
-			name = strings.ToLower(strings.TrimSpace(cfg.WakeWord))
+	// A name that is not shipped must never be loaded, and must not pass
+	// silently either: FellBack makes the client say so at start-up.
+	missing := false
+	if requested != "" && requested != "alexa" {
+		if known := normalizeWakeWordName(requested); known != "" {
+			name = known
+		} else {
+			missing = true
 		}
 	}
 	spec := kwsLaunchSpec{
 		Name:      name,
-		ModelPath: filepath.Join("/opt/mww/model", name+".tflite"),
+		ModelPath: filepath.Join(mwwModelDir, name+".tflite"),
 		Cutoff:    0.90,
 		Window:    5,
 	}
 	if st, err := os.Stat(spec.ModelPath); err != nil || st.Size() < 1024 {
 		if name != "alexa" {
-			spec.FellBack = true
+			missing = true
 			spec.Name = "alexa"
-			spec.ModelPath = "/opt/mww/model/alexa.tflite"
+			spec.ModelPath = filepath.Join(mwwModelDir, "alexa.tflite")
 		}
 	}
+	spec.FellBack = missing
 	// Read model-specific defaults from /opt/mww/model/<name>.json if available
-	metaPath := filepath.Join("/opt/mww/model", spec.Name+".json")
+	metaPath := filepath.Join(mwwModelDir, spec.Name+".json")
 	if b, err := os.ReadFile(metaPath); err == nil {
 		var meta struct {
 			Micro struct {
@@ -602,7 +643,7 @@ func resolveWakeWordSpec(cfg *ClovaConfig) kwsLaunchSpec {
 			}
 		}
 	}
-	if cfg != nil && !spec.FellBack {
+	if cfg != nil && !missing {
 		if cfg.WakeCutoff > 0 && cfg.WakeCutoff < 1.0 {
 			spec.Cutoff = cfg.WakeCutoff
 		}
@@ -1872,7 +1913,7 @@ func (a *ClovaApp) runMicLoop() error {
 		return fmt.Errorf("pcm2opus: %w", err)
 	}
 
-	// Start microWakeWord subprocess (selected model: clova / nara / alexa, automatic fallback to alexa.tflite)
+	// Start microWakeWord subprocess (selected model: alexa / jarvis, automatic fallback to alexa.tflite)
 	// Override KWS_GAIN=1.5 because our DCBlocker already applies clean 2.5x gain
 	startKWS := func(spec kwsLaunchSpec) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
 		var cmd *exec.Cmd
@@ -1932,7 +1973,7 @@ func (a *ClovaApp) runMicLoop() error {
 	kwsCmd, kwsIn, kwsOut, err := startKWS(activeSpec)
 	if err != nil && activeSpec.Name != "alexa" {
 		fmt.Printf("[KWS] Gagal start model '%s' (%v) -> fallback otomatis ke Alexa\n", activeSpec.Name, err)
-		activeSpec = kwsLaunchSpec{Name: "alexa", ModelPath: "/opt/mww/model/alexa.tflite", Cutoff: 0.90, Window: 5, FellBack: true}
+		activeSpec = kwsLaunchSpec{Name: "alexa", ModelPath: filepath.Join(mwwModelDir, "alexa.tflite"), Cutoff: 0.90, Window: 5, FellBack: true}
 		kwsCmd, kwsIn, kwsOut, err = startKWS(activeSpec)
 	}
 	if err != nil {
@@ -2083,7 +2124,7 @@ func (a *ClovaApp) runMicLoop() error {
 			if st == StateStandby && !a.media.IsActive() {
 				updateAmbientFloors()
 			}
-			// Feed microWakeWord Alexa ONLY (NO STT/VAD active in Standby, MediaPlaying, or Bluetooth!)
+			// Feed microWakeWord ONLY (NO STT/VAD active in Standby, MediaPlaying, or Bluetooth!)
 			if kwsIn != nil {
 				if st == StateMediaPlaying && a.media.IsAudible() {
 					// Gently attenuate (0.60x) during loud media playback to prevent KWS feature clipping & false wakes

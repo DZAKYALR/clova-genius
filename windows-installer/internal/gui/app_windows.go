@@ -31,35 +31,35 @@ var (
 	modOle32    = windows.NewLazySystemDLL("ole32.dll")
 	modKernel32 = windows.NewLazySystemDLL("kernel32.dll")
 
-	procGetModuleHandleW        = modKernel32.NewProc("GetModuleHandleW")
-	procRegisterClassExW        = modUser32.NewProc("RegisterClassExW")
-	procCreateWindowExW         = modUser32.NewProc("CreateWindowExW")
-	procShowWindow              = modUser32.NewProc("ShowWindow")
-	procUpdateWindow            = modUser32.NewProc("UpdateWindow")
-	procGetMessageW             = modUser32.NewProc("GetMessageW")
-	procTranslateMessage        = modUser32.NewProc("TranslateMessage")
-	procDispatchMessageW        = modUser32.NewProc("DispatchMessageW")
-	procDefWindowProcW          = modUser32.NewProc("DefWindowProcW")
-	procPostQuitMessage         = modUser32.NewProc("PostQuitMessage")
-	procSendMessageW            = modUser32.NewProc("SendMessageW")
-	procPostMessageW            = modUser32.NewProc("PostMessageW")
-	procSetWindowTextW          = modUser32.NewProc("SetWindowTextW")
-	procGetWindowTextLengthW    = modUser32.NewProc("GetWindowTextLengthW")
-	procGetWindowTextW          = modUser32.NewProc("GetWindowTextW")
-	procEnableWindow            = modUser32.NewProc("EnableWindow")
-	procMessageBoxW             = modUser32.NewProc("MessageBoxW")
-	procLoadCursorW             = modUser32.NewProc("LoadCursorW")
-	procGetSystemMetrics        = modUser32.NewProc("GetSystemMetrics")
-	procSetTimer                = modUser32.NewProc("SetTimer")
-	procKillTimer               = modUser32.NewProc("KillTimer")
-	procCreateFontW             = modGdi32.NewProc("CreateFontW")
-	procSetBkMode               = modGdi32.NewProc("SetBkMode")
-	procGetSysColorBrush        = modUser32.NewProc("GetSysColorBrush")
-	procInitCommonControlsEx    = modComctl32.NewProc("InitCommonControlsEx")
-	procSHBrowseForFolderW      = modShell32.NewProc("SHBrowseForFolderW")
-	procSHGetPathFromIDListW    = modShell32.NewProc("SHGetPathFromIDListW")
-	procCoTaskMemFree           = modOle32.NewProc("CoTaskMemFree")
-	procGetOpenFileNameW        = modComdlg32.NewProc("GetOpenFileNameW")
+	procGetModuleHandleW     = modKernel32.NewProc("GetModuleHandleW")
+	procRegisterClassExW     = modUser32.NewProc("RegisterClassExW")
+	procCreateWindowExW      = modUser32.NewProc("CreateWindowExW")
+	procShowWindow           = modUser32.NewProc("ShowWindow")
+	procUpdateWindow         = modUser32.NewProc("UpdateWindow")
+	procGetMessageW          = modUser32.NewProc("GetMessageW")
+	procTranslateMessage     = modUser32.NewProc("TranslateMessage")
+	procDispatchMessageW     = modUser32.NewProc("DispatchMessageW")
+	procDefWindowProcW       = modUser32.NewProc("DefWindowProcW")
+	procPostQuitMessage      = modUser32.NewProc("PostQuitMessage")
+	procSendMessageW         = modUser32.NewProc("SendMessageW")
+	procPostMessageW         = modUser32.NewProc("PostMessageW")
+	procSetWindowTextW       = modUser32.NewProc("SetWindowTextW")
+	procGetWindowTextLengthW = modUser32.NewProc("GetWindowTextLengthW")
+	procGetWindowTextW       = modUser32.NewProc("GetWindowTextW")
+	procEnableWindow         = modUser32.NewProc("EnableWindow")
+	procMessageBoxW          = modUser32.NewProc("MessageBoxW")
+	procLoadCursorW          = modUser32.NewProc("LoadCursorW")
+	procGetSystemMetrics     = modUser32.NewProc("GetSystemMetrics")
+	procSetTimer             = modUser32.NewProc("SetTimer")
+	procKillTimer            = modUser32.NewProc("KillTimer")
+	procCreateFontW          = modGdi32.NewProc("CreateFontW")
+	procSetBkMode            = modGdi32.NewProc("SetBkMode")
+	procGetSysColorBrush     = modUser32.NewProc("GetSysColorBrush")
+	procInitCommonControlsEx = modComctl32.NewProc("InitCommonControlsEx")
+	procSHBrowseForFolderW   = modShell32.NewProc("SHBrowseForFolderW")
+	procSHGetPathFromIDListW = modShell32.NewProc("SHGetPathFromIDListW")
+	procCoTaskMemFree        = modOle32.NewProc("CoTaskMemFree")
+	procGetOpenFileNameW     = modComdlg32.NewProc("GetOpenFileNameW")
 )
 
 const (
@@ -82,6 +82,11 @@ const (
 	bsGroupBox        = 0x00000007
 	bsAutoRadioButton = 0x00000009
 
+	cbsDropDownList = 0x00000003
+	cbAddString     = 0x0143
+	cbSetCurSel     = 0x014E
+	cbGetCurSel     = 0x0147
+
 	esAutoHScroll = 0x0080
 	esPassword    = 0x0020
 	esMultiline   = 0x0004
@@ -99,9 +104,9 @@ const (
 	bmSetCheck = 0x00F1
 	bstChecked = 1
 
-	emSetSel       = 0x00B1
-	emReplaceSel   = 0x00C2
-	emScrollCaret  = 0x00B7
+	emSetSel      = 0x00B1
+	emReplaceSel  = 0x00C2
+	emScrollCaret = 0x00B7
 
 	pbmSetRange32 = 0x0406
 	pbmSetPos     = 0x0402
@@ -113,31 +118,31 @@ const (
 	smCxScreen    = 0
 	smCyScreen    = 1
 
-	mbOK          = 0x00000000
-	mbYesNo       = 0x00000004
-	mbIconInfo    = 0x00000040
-	mbIconWarn    = 0x00000030
-	mbIconError   = 0x00000010
+	mbOK           = 0x00000000
+	mbYesNo        = 0x00000004
+	mbIconInfo     = 0x00000040
+	mbIconWarn     = 0x00000030
+	mbIconError    = 0x00000010
 	mbIconQuestion = 0x00000020
-	idYes         = 6
+	idYes          = 6
 
 	timerUSB = 1
 )
 
 // Control IDs
 const (
-	idBtnDriver  = 1001
-	idBtnBackup  = 1002
-	idBtnGuide   = 1003
-	idBtnTestRAM = 1004
-	idRadFresh   = 1010
-	idRadUpdate  = 1011
-	idRadConfig  = 1012
-	idRadRest    = 1013
-	idRadTestRAM = 1014
-	idChkSSH     = 1020
-	idBtnSSHKey  = 1021
-	idBtnBakDir  = 1022
+	idBtnDriver   = 1001
+	idBtnBackup   = 1002
+	idBtnGuide    = 1003
+	idBtnTestRAM  = 1004
+	idRadFresh    = 1010
+	idRadUpdate   = 1011
+	idRadConfig   = 1012
+	idRadRest     = 1013
+	idRadTestRAM  = 1014
+	idChkSSH      = 1020
+	idBtnSSHKey   = 1021
+	idBtnBakDir   = 1022
 	idChkMandBk   = 1023
 	idBtnStart    = 1030
 	idBtnLANScan  = 1040
@@ -236,41 +241,42 @@ type installerUI struct {
 	hBold   uintptr
 	hMono   uintptr
 
-	lblUSB       uintptr
-	btnDriver    uintptr
-	btnTestRAM   uintptr
-	btnBackup    uintptr
-	btnGuide     uintptr
-	radFresh     uintptr
-	radUpdate    uintptr
-	radConfig    uintptr
-	radRestore   uintptr
-	radTestRAM   uintptr
-	edtSSID      uintptr
-	edtPass      uintptr
-	edtDevName   uintptr
-	edtOTA       uintptr
-	edtPlaneWS   uintptr
-	chkSSH       uintptr
-	edtSSHKey    uintptr
-	btnSSHKey    uintptr
-	edtBakDir    uintptr
-	btnBakDir    uintptr
-	chkMandBak   uintptr
-	edtLANIP     uintptr
-	btnLANScan   uintptr
-	edtLANKey    uintptr
-	btnLANKey    uintptr
-	btnLANCheck  uintptr
-	btnStart     uintptr
-	lblProgress  uintptr
-	progBar      uintptr
-	edtLog       uintptr
+	lblUSB      uintptr
+	btnDriver   uintptr
+	btnTestRAM  uintptr
+	btnBackup   uintptr
+	btnGuide    uintptr
+	radFresh    uintptr
+	radUpdate   uintptr
+	radConfig   uintptr
+	radRestore  uintptr
+	radTestRAM  uintptr
+	edtSSID     uintptr
+	edtPass     uintptr
+	edtDevName  uintptr
+	edtOTA      uintptr
+	cboWake     uintptr
+	edtPlaneWS  uintptr
+	chkSSH      uintptr
+	edtSSHKey   uintptr
+	btnSSHKey   uintptr
+	edtBakDir   uintptr
+	btnBakDir   uintptr
+	chkMandBak  uintptr
+	edtLANIP    uintptr
+	btnLANScan  uintptr
+	edtLANKey   uintptr
+	btnLANKey   uintptr
+	btnLANCheck uintptr
+	btnStart    uintptr
+	lblProgress uintptr
+	progBar     uintptr
+	edtLog      uintptr
 
-	mu        sync.Mutex
-	running   bool
-	events    []uiEvent
-	lastUSB   string
+	mu      sync.Mutex
+	running bool
+	events  []uiEvent
+	lastUSB string
 }
 
 var activeUI *installerUI
@@ -309,7 +315,7 @@ func RunGUI(baseDir string) error {
 		return fmt.Errorf("RegisterClassExW gagal: %w", err)
 	}
 
-	const winW, winH = 810, 836
+	const winW, winH = 810, 866
 	scrW, _, _ := procGetSystemMetrics.Call(smCxScreen)
 	scrH, _, _ := procGetSystemMetrics.Call(smCyScreen)
 	x := int32(0)
@@ -403,7 +409,7 @@ func (ui *installerUI) createControls() {
 	procSendMessageW.Call(ui.radFresh, bmSetCheck, bstChecked, 0)
 
 	// Section 3: Konfigurasi Pengguna
-	ui.addCtrl(0, "BUTTON", " 3. Konfigurasi Wi-Fi, Xiaozhi, Integrasi Opsional && Backup ", bsGroupBox, 16, 298, 762, 194, 0, ui.hFont)
+	ui.addCtrl(0, "BUTTON", " 3. Konfigurasi Wi-Fi, Xiaozhi, Integrasi Opsional && Backup ", bsGroupBox, 16, 298, 762, 224, 0, ui.hFont)
 
 	// Row 1: Wi-Fi
 	ui.addCtrl(0, "STATIC", "Wi-Fi SSID (2.4 GHz):", 0, 30, 324, 130, 20, 0, ui.hFont)
@@ -421,44 +427,53 @@ func (ui *installerUI) createControls() {
 	ui.addCtrl(0, "STATIC", "Device Plane WS (Opsional):", 0, 30, 384, 175, 20, 0, ui.hFont)
 	ui.edtPlaneWS = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 210, 380, 553, 24, 0, ui.hFont)
 
-	// Row 4: Optional Maintenance SSH
-	ui.chkSSH = ui.addCtrl(0, "BUTTON", "Aktifkan SSH Maintenance (Key-Only)", bsAutoCheckBox|wsTabStop, 30, 412, 250, 22, idChkSSH, ui.hFont)
-	ui.edtSSHKey = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 286, 410, 396, 24, 0, ui.hFont)
-	ui.btnSSHKey = ui.addCtrl(0, "BUTTON", "Pilih .pub", bsPushButton|wsTabStop, 688, 410, 75, 24, idBtnSSHKey, ui.hFont)
+	// Row 4: Wake word selection (only one model is active at a time)
+	ui.addCtrl(0, "STATIC", "Kata Pemicu (Wake Word):", 0, 30, 414, 175, 20, 0, ui.hFont)
+	ui.cboWake = ui.addCtrl(0, "COMBOBOX", "", cbsDropDownList|wsTabStop|wsVScroll, 210, 410, 180, 200, 0, ui.hFont)
+	for _, option := range sshflash.WakeWordOptions {
+		procSendMessageW.Call(ui.cboWake, cbAddString, 0, uintptr(unsafe.Pointer(u16(option.Label))))
+	}
+	procSendMessageW.Call(ui.cboWake, cbSetCurSel, 0, 0)
+	ui.addCtrl(0, "STATIC", "Hanya satu model aktif, tanpa reflash. Panggil \"Alexa\" atau \"Hey Jarvis\" sesuai pilihan.", 0, 398, 414, 365, 20, 0, ui.hFont)
+
+	// Row 5: Optional Maintenance SSH
+	ui.chkSSH = ui.addCtrl(0, "BUTTON", "Aktifkan SSH Maintenance (Key-Only)", bsAutoCheckBox|wsTabStop, 30, 442, 250, 22, idChkSSH, ui.hFont)
+	ui.edtSSHKey = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 286, 440, 396, 24, 0, ui.hFont)
+	ui.btnSSHKey = ui.addCtrl(0, "BUTTON", "Pilih .pub", bsPushButton|wsTabStop, 688, 440, 75, 24, idBtnSSHKey, ui.hFont)
 	procEnableWindow.Call(ui.edtSSHKey, 0)
 	procEnableWindow.Call(ui.btnSSHKey, 0)
 
-	// Row 5: Backup / Restore Directory
+	// Row 6: Backup / Restore Directory
 	defaultBak := filepath.Join(ui.baseDir, "backups")
-	ui.addCtrl(0, "STATIC", "Folder Backup / Restore:", 0, 30, 442, 160, 20, 0, ui.hFont)
-	ui.edtBakDir = ui.addCtrl(wsExClientEdge, "EDIT", defaultBak, esAutoHScroll|wsTabStop, 195, 438, 487, 24, 0, ui.hFont)
-	ui.btnBakDir = ui.addCtrl(0, "BUTTON", "Pilih...", bsPushButton|wsTabStop, 688, 438, 75, 24, idBtnBakDir, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Folder Backup / Restore:", 0, 30, 472, 160, 20, 0, ui.hFont)
+	ui.edtBakDir = ui.addCtrl(wsExClientEdge, "EDIT", defaultBak, esAutoHScroll|wsTabStop, 195, 468, 487, 24, 0, ui.hFont)
+	ui.btnBakDir = ui.addCtrl(0, "BUTTON", "Pilih...", bsPushButton|wsTabStop, 688, 468, 75, 24, idBtnBakDir, ui.hFont)
 
-	// Row 6: Locked Backend-Enforced Mandatory Backup / Checkpoint Indicator (cannot be unchecked!)
-	ui.chkMandBak = ui.addCtrl(0, "BUTTON", "Backup Original / Checkpoint WAJIB (Terkunci di Backend — SHA256 diverifikasi sebelum flash)", bsAutoCheckBox, 30, 466, 730, 20, idChkMandBk, ui.hFont)
+	// Row 7: Locked Backend-Enforced Mandatory Backup / Checkpoint Indicator (cannot be unchecked!)
+	ui.chkMandBak = ui.addCtrl(0, "BUTTON", "Backup Original / Checkpoint WAJIB (Terkunci di Backend — SHA256 diverifikasi sebelum flash)", bsAutoCheckBox, 30, 496, 730, 20, idChkMandBk, ui.hFont)
 	procSendMessageW.Call(ui.chkMandBak, bmSetCheck, bstChecked, 0)
 	procEnableWindow.Call(ui.chkMandBak, 0)
 
 	// Section 4: Deteksi LAN, Status Runtime & Kode Aktivasi Xiaozhi (Pasca Reboot)
-	ui.addCtrl(0, "BUTTON", " 4. Deteksi Clova di LAN, Diagnostik SSH && Kode Aktivasi Xiaozhi ", bsGroupBox, 16, 498, 762, 58, 0, ui.hFont)
-	ui.addCtrl(0, "STATIC", "IP Clova:", 0, 28, 522, 56, 20, 0, ui.hFont)
-	ui.edtLANIP = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 86, 518, 114, 24, 0, ui.hFont)
-	ui.btnLANScan = ui.addCtrl(0, "BUTTON", "Deteksi LAN", bsPushButton|wsTabStop, 206, 518, 86, 24, idBtnLANScan, ui.hFont)
-	ui.addCtrl(0, "STATIC", "Key SSH:", 0, 300, 522, 56, 20, 0, ui.hFont)
-	ui.edtLANKey = ui.addCtrl(wsExClientEdge, "EDIT", landiscover.DefaultSSHPrivateKeyPath(), esAutoHScroll|wsTabStop, 358, 518, 200, 24, 0, ui.hFont)
-	ui.btnLANKey = ui.addCtrl(0, "BUTTON", "Pilih", bsPushButton|wsTabStop, 562, 518, 48, 24, idBtnLANKey, ui.hFont)
-	ui.btnLANCheck = ui.addCtrl(0, "BUTTON", "Cek Status && Aktivasi", bsPushButton|wsTabStop, 616, 518, 148, 24, idBtnLANCheck, ui.hFont)
+	ui.addCtrl(0, "BUTTON", " 4. Deteksi Clova di LAN, Diagnostik SSH && Kode Aktivasi Xiaozhi ", bsGroupBox, 16, 528, 762, 58, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "IP Clova:", 0, 28, 552, 56, 20, 0, ui.hFont)
+	ui.edtLANIP = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 86, 548, 114, 24, 0, ui.hFont)
+	ui.btnLANScan = ui.addCtrl(0, "BUTTON", "Deteksi LAN", bsPushButton|wsTabStop, 206, 548, 86, 24, idBtnLANScan, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Key SSH:", 0, 300, 552, 56, 20, 0, ui.hFont)
+	ui.edtLANKey = ui.addCtrl(wsExClientEdge, "EDIT", landiscover.DefaultSSHPrivateKeyPath(), esAutoHScroll|wsTabStop, 358, 548, 200, 24, 0, ui.hFont)
+	ui.btnLANKey = ui.addCtrl(0, "BUTTON", "Pilih", bsPushButton|wsTabStop, 562, 548, 48, 24, idBtnLANKey, ui.hFont)
+	ui.btnLANCheck = ui.addCtrl(0, "BUTTON", "Cek Status && Aktivasi", bsPushButton|wsTabStop, 616, 548, 148, 24, idBtnLANCheck, ui.hFont)
 
 	// Section 5: Action + Progress
-	ui.btnStart = ui.addCtrl(0, "BUTTON", "MULAI PROSES", bsDefPushButton|wsTabStop, 16, 564, 190, 34, idBtnStart, ui.hBold)
-	ui.lblProgress = ui.addCtrl(0, "STATIC", "Siap. Disarankan jalankan 'Test RAM Boot Only' terlebih dahulu (tanpa tulis NAND).", 0, 218, 562, 560, 18, 0, ui.hFont)
-	ui.progBar = ui.addCtrl(0, "msctls_progress32", "", 0, 218, 582, 560, 18, 0, 0)
+	ui.btnStart = ui.addCtrl(0, "BUTTON", "MULAI PROSES", bsDefPushButton|wsTabStop, 16, 594, 190, 34, idBtnStart, ui.hBold)
+	ui.lblProgress = ui.addCtrl(0, "STATIC", "Siap. Disarankan jalankan 'Test RAM Boot Only' terlebih dahulu (tanpa tulis NAND).", 0, 218, 592, 560, 18, 0, ui.hFont)
+	ui.progBar = ui.addCtrl(0, "msctls_progress32", "", 0, 218, 612, 560, 18, 0, 0)
 	procSendMessageW.Call(ui.progBar, pbmSetRange32, 0, 100)
 	procSendMessageW.Call(ui.progBar, pbmSetPos, 0, 0)
 
 	// Section 6: Live Log
-	ui.addCtrl(0, "STATIC", "Log Instalasi && Diagnostik Real-Time:", 0, 16, 608, 280, 18, 0, ui.hFont)
-	ui.edtLog = ui.addCtrl(wsExClientEdge, "EDIT", "", esMultiline|esAutoVScroll|esReadOnly|wsVScroll|wsBorder, 16, 628, 762, 160, 0, ui.hMono)
+	ui.addCtrl(0, "STATIC", "Log Instalasi && Diagnostik Real-Time:", 0, 16, 638, 280, 18, 0, ui.hFont)
+	ui.edtLog = ui.addCtrl(wsExClientEdge, "EDIT", "", esMultiline|esAutoVScroll|esReadOnly|wsVScroll|wsBorder, 16, 658, 762, 160, 0, ui.hMono)
 
 	ui.appendLogLocal("Selamat datang di Clova Xiaozhi Edition v1.0 Windows 64-bit Installer.")
 	ui.appendLogLocal("Catatan Penting:")
@@ -466,6 +481,15 @@ func (ui *installerUI) createControls() {
 	ui.appendLogLocal("  2) Masuk mode U-Boot: cabut power Clova, tahan tombol Mute/Action saat mencolok USB ke PC.")
 	ui.appendLogLocal("  3) Jika driver WinUSB belum terpasang pada 1B8E:C003, klik 'Install Driver USB (WinUSB)'.")
 	ui.appendLogLocal("  4) Bootloader & partisi mtd0/mtd2/mtd3 TIDAK PERNAH disentuh; hanya partisi mtd1 ('system').")
+}
+
+// selectedWakeWord maps the combo box selection onto a shipped wake word model.
+func selectedWakeWord(hwnd uintptr) string {
+	idx, _, _ := procSendMessageW.Call(hwnd, cbGetCurSel, 0, 0)
+	if int32(idx) < 0 || int(idx) >= len(sshflash.WakeWordOptions) {
+		return sshflash.DefaultWakeWord
+	}
+	return sshflash.WakeWordOptions[idx].Name
 }
 
 func getText(hwnd uintptr) string {
@@ -645,6 +669,7 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 			WiFiPassword:     getText(ui.edtPass),
 			OTAURL:           strings.TrimSpace(getText(ui.edtOTA)),
 			DeviceName:       strings.TrimSpace(getText(ui.edtDevName)),
+			WakeWord:         selectedWakeWord(ui.cboWake),
 			DevicePlaneWSURL: strings.TrimSpace(getText(ui.edtPlaneWS)),
 			EnableSSH:        isChecked(ui.chkSSH),
 			SSHPublicKey:     pubKey,

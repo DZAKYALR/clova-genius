@@ -44,6 +44,7 @@ REQUIRED_ENTRIES = (
     "opt/bt/lib/ladspa/clova_bt_eq.so",
     "opt/mww/bin/kws_stdin",
     "opt/mww/model/alexa.tflite",
+    "opt/mww/model/jarvis.tflite",
     "opt/xiaozhi/bin/pcm2opus",
     "opt/xiaozhi/bin/opus2pcm",
     "opt/ssh/sbin/dropbear",
@@ -280,6 +281,8 @@ def main() -> None:
             'CLOVA_EDITION="Clova Xiaozhi Edition"\n'
             f'CLOVA_VERSION="{version}"\n'
             'CLOVA_DEFAULT_BACKEND="https://api.tenclass.net/xiaozhi/ota/"\n'
+            'CLOVA_WAKE_WORDS="alexa,jarvis"\n'
+            'CLOVA_WAKE_WORD_DEFAULT="alexa"\n'
             'CLOVA_EQ_PRESET="125Hz:+9.5dB,80Hz:+3.8dB,7.5kHz:+1.8dB,Makeup:+3.0dB"\n'
             'CLOVA_SSH_DEFAULT="disabled"\n'
         ).encode("utf-8")

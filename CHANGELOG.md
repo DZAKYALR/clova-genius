@@ -28,6 +28,13 @@ All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional 
   - Validation is syntactic while the portal is up (the device has no internet then): scheme, host, port, no credentials in the URL, no `#`, length ≤ 200, printable ASCII only. `https://` always uses full certificate verification; `http://` is limited to loopback, private and link-local hosts so an activation token is never sent in the clear.
   - Scanned SSIDs are drawn through a display-safe label that strips control, zero-width and bidirectional characters; the tappable entry still carries the exact network name.
   - See `docs/WIFI-PROVISIONING.md`.
+- **Wake Word Selection (Clova #1):** Alexa and Jarvis are now selectable from **both** the captive portal and the Windows Installer, using the microWakeWord engine already on the device — no new engine and no reflash.
+  - The portal gains a **Kata pemicu (wake word)** dropdown with its own *Simpan kata pemicu* button, following the same server-only save pattern: the hotspot stays up and the page is re-rendered with a confirmation that names the phrase to say ("Jarvis" listens for "Hey Jarvis").
+  - The choice is stored in the new `/etc/xiaozhi/wakeword.json` (mode `0600`, root). The default (Alexa) is represented by the **absence** of the file, so "back to default" leaves nothing behind. `/etc/xiaozhi/config.json`, the device identity, the Wi-Fi profiles and the Xiaozhi activation are never touched — switching the wake word needs no re-provisioning and no re-activation.
+  - Only **one** model is ever loaded: `resolveWakeWordSpec` resolves a single `.tflite` and hands only that path to `kws_stdin`, so CPU and RAM stay flat. Per-model `probability_cutoff` and `sliding_window_size` come from `/opt/mww/model/<name>.json` (Jarvis: `0.97` / `5`).
+  - A name that is not shipped (or whose model file is missing) is never loaded — the client falls back to Alexa and logs why, and both the portal and the installer refuse such a value instead of writing it.
+  - Ships the upstream microWakeWord v2 **"hey_jarvis"** model as `jarvis.tflite` (`52272 B`, same input feature contract as the deployed `alexa.tflite`; verified to load in the on-device engine as `stride=3 in_type=9 out_type=3`).
+  - See `docs/WIFI-PROVISIONING.md`.
 
 ## [1.0.0] — 2026-12-10 (Stable Public Release)
 

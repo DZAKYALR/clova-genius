@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -38,6 +40,79 @@ func TestChosenServerURLMustBeSafeToUse(t *testing.T) {
 	for _, value := range unusable {
 		if validServerURL(value) {
 			t.Fatalf("validServerURL(%q) accepted an unsafe endpoint", value)
+		}
+	}
+}
+
+// writeModel lays down a model file and its manifest so resolveWakeWordSpec can
+// see it.
+func writeModel(t *testing.T, dir, name, manifest string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name+".tflite"), make([]byte, 4096), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if manifest != "" {
+		if err := os.WriteFile(filepath.Join(dir, name+".json"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestWakeWordSelectionUsesOneModelAtATime(t *testing.T) {
+	dir := t.TempDir()
+	writeModel(t, dir, "alexa", `{"type":"micro","version":2,"micro":{"probability_cutoff":0.9,"sliding_window_size":5}}`)
+	writeModel(t, dir, "jarvis", `{"type":"micro","version":2,"micro":{"probability_cutoff":0.97,"sliding_window_size":5}}`)
+
+	previous := mwwModelDir
+	mwwModelDir = dir
+	defer func() { mwwModelDir = previous }()
+
+	cases := []struct {
+		requested string
+		model     string
+		cutoff    float64
+		fallback  bool
+	}{
+		{"", "alexa", 0.9, false},
+		{"alexa", "alexa", 0.9, false},
+		{"Alexa", "alexa", 0.9, false},
+		{"jarvis", "jarvis", 0.97, false},
+		{"  JARVIS  ", "jarvis", 0.97, false},
+		// A model that is not shipped must never be silently accepted.
+		{"jason", "alexa", 0.9, true},
+		{"clova", "alexa", 0.9, true},
+	}
+	for _, c := range cases {
+		spec := resolveWakeWordSpec(&ClovaConfig{WakeWord: c.requested})
+		if spec.Name != c.model {
+			t.Fatalf("wake word %q resolved to %q, want %q", c.requested, spec.Name, c.model)
+		}
+		if spec.ModelPath != filepath.Join(dir, c.model+".tflite") {
+			t.Fatalf("wake word %q used model %q", c.requested, spec.ModelPath)
+		}
+		if spec.Cutoff != c.cutoff {
+			t.Fatalf("wake word %q used cutoff %.2f, want %.2f", c.requested, spec.Cutoff, c.cutoff)
+		}
+		if spec.FellBack != c.fallback {
+			t.Fatalf("wake word %q fallback=%t, want %t", c.requested, spec.FellBack, c.fallback)
+		}
+		// Exactly one model is handed to the engine, so only one is resident.
+		if strings.Count(spec.ModelPath, ".tflite") != 1 {
+			t.Fatalf("wake word %q selected more than one model: %q", c.requested, spec.ModelPath)
+		}
+	}
+}
+
+func TestWakeWordNameIsOnlyAcceptedWhenShipped(t *testing.T) {
+	for _, ok := range []string{"alexa", "Alexa", " jarvis ", "JARVIS"} {
+		if normalizeWakeWordName(ok) == "" {
+			t.Fatalf("normalizeWakeWordName(%q) rejected a shipped model", ok)
+		}
+	}
+	// Anything else leaves the default in place rather than loading nothing.
+	for _, bad := range []string{"", "   ", "jason", "clova", "nara", "alexa;jarvis"} {
+		if got := normalizeWakeWordName(bad); got != "" {
+			t.Fatalf("normalizeWakeWordName(%q) accepted %q", bad, got)
 		}
 	}
 }

@@ -744,3 +744,160 @@ func TestPortalKeepsHostileSSIDOutOfTheLayout(t *testing.T) {
 		t.Fatalf("raw SSID was lost from the tappable entry: %s", body)
 	}
 }
+
+func TestWakeWordConfigRoundTripAndReset(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wakeword.json")
+	if got := readWakeWordConfigAt(path); got != "" {
+		t.Fatalf("missing file should mean the default, got %q", got)
+	}
+	if err := writeWakeWordConfigAt(path, "jarvis"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readWakeWordConfigAt(path); got != "jarvis" {
+		t.Fatalf("stored wake word did not come back: %q", got)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("wakeword.json must stay private, got %v", info.Mode().Perm())
+	}
+	// The default is represented by the absence of the file.
+	for _, reset := range []string{"", "  ", "alexa", "ALEXA"} {
+		if err := writeWakeWordConfigAt(path, "jarvis"); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeWakeWordConfigAt(path, reset); err != nil {
+			t.Fatalf("reset via %q failed: %v", reset, err)
+		}
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("reset via %q should remove the file, stat err=%v", reset, err)
+		}
+	}
+	// A model that is not shipped must never be persisted.
+	if err := writeWakeWordConfigAt(path, "jason"); err == nil {
+		t.Fatal("an unshipped wake word was accepted")
+	}
+	if err := os.WriteFile(path, []byte(`{"wake_word":"jason"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := readWakeWordConfigAt(path); got != "" {
+		t.Fatalf("unshipped stored wake word was honoured: %q", got)
+	}
+	if err := writeWakeWordConfigAt(path, "jarvis"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("not json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := readWakeWordConfigAt(path); got != "" {
+		t.Fatalf("corrupt file should fall back to the default, got %q", got)
+	}
+}
+
+func TestPortalSavesWakeWordWithoutTouchingWiFi(t *testing.T) {
+	const nonce = "wake-nonce"
+	submitRead, submitWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	replyRead, replyWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer submitWrite.Close()
+	defer replyWrite.Close()
+	var sent []credentials
+	p := &portal{
+		nonce: nonce, aps: []accessPoint{{Name: "Sh@rkbet", Mode: "WPA2", DBM: "-54"}},
+		wake: "", reply: bufio.NewReader(replyRead),
+		submit: func(c credentials) error {
+			sent = append(sent, c)
+			return json.NewEncoder(submitWrite).Encode(c)
+		},
+	}
+	acknowledged := make(chan struct{})
+	go func() {
+		defer close(acknowledged)
+		var request credentials
+		if err := json.NewDecoder(submitRead).Decode(&request); err != nil {
+			return
+		}
+		reply := portalReply{}
+		if !request.WakeOnly {
+			reply.Error = "not a wake word change"
+		}
+		_ = json.NewEncoder(replyWrite).Encode(reply)
+	}()
+	form := url.Values{"wakeword": {"jarvis"}, "nonce": {nonce}}
+	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-wakeword", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40006"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.Header.Set("Origin", "null")
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusOK {
+		t.Fatalf("wake word save failed: %d %s", w.Code, w.Body.String())
+	}
+	<-acknowledged
+	if len(sent) != 1 || !sent[0].WakeOnly || sent[0].WakeWord != "jarvis" || sent[0].SSID != "" {
+		t.Fatalf("wake word change was not forwarded as a wake-only request: %#v", sent)
+	}
+	// The confirmation must tell the user the phrase to actually say.
+	if !strings.Contains(w.Body.String(), `Kata pemicu disimpan: panggil Clova dengan &#34;Hey Jarvis&#34;`) &&
+		!strings.Contains(w.Body.String(), `Kata pemicu disimpan: panggil Clova dengan "Hey Jarvis"`) {
+		t.Fatalf("saved wake word was not confirmed with the spoken phrase: %s", w.Body.String())
+	}
+	// Reopening the portal must show the stored choice and keep the Wi-Fi form.
+	open := httptest.NewRequest(http.MethodGet, "http://"+portalHost+"/", nil)
+	open.RemoteAddr = "192.168.4.10:40006"
+	w = httptest.NewRecorder()
+	p.ServeHTTP(w, open)
+	body := w.Body.String()
+	if !strings.Contains(body, `<option value="jarvis" selected>Jarvis</option>`) {
+		t.Fatalf("stored wake word is not selected when the portal is reopened: %s", body)
+	}
+	if !strings.Contains(body, `<option value="alexa">Alexa</option>`) {
+		t.Fatalf("the default wake word is missing from the list: %s", body)
+	}
+	// Only the shipped models are offered: the select must hold exactly two
+	// options, so exactly one model can ever be active.
+	start := strings.Index(body, `<select id="wakeword"`)
+	end := strings.Index(body[start:], "</select>")
+	if start < 0 || end < 0 {
+		t.Fatalf("wake word select is missing: %s", body)
+	}
+	if n := strings.Count(body[start:start+end], "<option value="); n != 2 {
+		t.Fatalf("wake word select offers %d models, want 2: %s", n, body[start:start+end])
+	}
+	if !strings.Contains(body, `action="/save"`) {
+		t.Fatal("Wi-Fi form disappeared after a wake word change")
+	}
+}
+
+func TestPortalRejectsUnshippedWakeWord(t *testing.T) {
+	const nonce = "wake-nonce"
+	p := &portal{nonce: nonce, submit: func(credentials) error {
+		t.Fatal("an unshipped wake word must not reach the manager")
+		return nil
+	}}
+	form := url.Values{"wakeword": {"jason"}, "nonce": {nonce}}
+	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-wakeword", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40007"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("an unshipped wake word should be refused, got %d", w.Code)
+	}
+	form.Set("nonce", "wrong")
+	post = httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-wakeword", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40007"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w = httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("wake word endpoint must keep the nonce check, got %d", w.Code)
+	}
+}

@@ -23,6 +23,8 @@ import (
 const (
 	DefaultOTAURL          = "https://api.tenclass.net/xiaozhi/ota/"
 	DefaultDevName         = "clova-on-plus"
+	DefaultWakeWord        = "alexa"
+	WakeWordConfigPath     = "/etc/xiaozhi/wakeword.json"
 	MinBackupFreeBytes     = 250 * 1024 * 1024 // 250 MiB minimum free space for fresh backup
 	MinFullNANDBackupBytes = 750 * 1024 * 1024 // 750 MiB minimum free space for full mtd0..3 ECC + RAW+OOB + UBIFS backup
 	MinCheckpointFreeBytes = 200 * 1024 * 1024 // 200 MiB minimum free space for pre-update checkpoint
@@ -83,10 +85,10 @@ type HardwareInfo struct {
 }
 
 type MTDDef struct {
-	Dev       string `json:"dev"`
-	SizeHex   string `json:"size_hex"`
-	EraseHex  string `json:"erase_hex"`
-	Name      string `json:"name"`
+	Dev      string `json:"dev"`
+	SizeHex  string `json:"size_hex"`
+	EraseHex string `json:"erase_hex"`
+	Name     string `json:"name"`
 }
 
 type UserConfig struct {
@@ -94,6 +96,7 @@ type UserConfig struct {
 	WiFiPassword     string
 	OTAURL           string
 	DeviceName       string
+	WakeWord         string
 	DevicePlaneWSURL string
 	MCPEndpoint      string
 	EnableSSH        bool
@@ -548,14 +551,15 @@ var clovaFullMTDSpecs = []mtdDumpSpec{
 }
 
 // BackupFullNANDComplete creates a complete, SHA256-verified factory recovery backup of ALL 4 partitions:
-//   Phase 1 (100% O_RDONLY, BEFORE any ubiattach!):
-//     - nand-audit.txt (bad blocks & ECC failure locations across mtd0..mtd3)
-//     - mtd0..mtd3-ecc.bin (exact byte-size verified)
-//     - mtd0..mtd3-raw-oob.bin (exact byte-size verified, 2048B page + 64B OOB)
-//   Phase 2 (AFTER all 8 raw/ECC NAND images are safely saved on PC):
-//     - mtd1-system-backup.tar.gz + user-config-checkpoint.tar.gz
-//   Phase 3:
-//     - SHA256SUMS.txt + metadata.json + full on-disk SHA256 re-verification of all 10 files.
+//
+//	Phase 1 (100% O_RDONLY, BEFORE any ubiattach!):
+//	  - nand-audit.txt (bad blocks & ECC failure locations across mtd0..mtd3)
+//	  - mtd0..mtd3-ecc.bin (exact byte-size verified)
+//	  - mtd0..mtd3-raw-oob.bin (exact byte-size verified, 2048B page + 64B OOB)
+//	Phase 2 (AFTER all 8 raw/ECC NAND images are safely saved on PC):
+//	  - mtd1-system-backup.tar.gz + user-config-checkpoint.tar.gz
+//	Phase 3:
+//	  - SHA256SUMS.txt + metadata.json + full on-disk SHA256 re-verification of all 10 files.
 func (c *Client) BackupFullNANDComplete(backupRoot string, hw *HardwareInfo, prog ProgressFunc, logFn LogFunc) (*BackupReceipt, error) {
 	if err := CheckDiskSpaceFunc(backupRoot, MinFullNANDBackupBytes); err != nil {
 		return nil, err
@@ -1177,6 +1181,70 @@ func BuildConfigJSON(cfg UserConfig) ([]byte, error) {
 	return json.MarshalIndent(doc, "", "  ")
 }
 
+// WakeWordOptions are the models the firmware ships in /opt/mww/model. Only one
+// is ever loaded by the wake word engine, so CPU and RAM stay flat.
+var WakeWordOptions = []struct {
+	Name  string
+	Label string
+}{
+	{Name: "alexa", Label: "Alexa (bawaan)"},
+	{Name: "jarvis", Label: "Jarvis"},
+}
+
+// NormalizeWakeWord maps a user-supplied value onto a shipped model. An empty
+// value means "keep the built-in default".
+func NormalizeWakeWord(raw string) (string, error) {
+	value := strings.ToLower(strings.TrimSpace(raw))
+	if value == "" || value == DefaultWakeWord {
+		return "", nil
+	}
+	for _, option := range WakeWordOptions {
+		if value == option.Name {
+			return option.Name, nil
+		}
+	}
+	return "", fmt.Errorf("kata pemicu %q tidak tersedia pada firmware ini", strings.TrimSpace(raw))
+}
+
+// BuildWakeWordJSON renders the file the firmware client reads on start-up.
+func BuildWakeWordJSON(name string) ([]byte, error) {
+	normalized, err := NormalizeWakeWord(name)
+	if err != nil {
+		return nil, err
+	}
+	if normalized == "" {
+		return nil, nil
+	}
+	return json.MarshalIndent(map[string]any{"wake_word": normalized}, "", "  ")
+}
+
+// applyWakeWordOnMountedSys writes the chosen wake word into the mounted system
+// partition. The default is represented by the absence of the file, so the
+// firmware keeps its built-in fallback.
+func (c *Client) applyWakeWordOnMountedSys(cfg UserConfig, logFn LogFunc) error {
+	payload, err := BuildWakeWordJSON(cfg.WakeWord)
+	if err != nil {
+		return err
+	}
+	if payload == nil {
+		if _, err := c.Run(fmt.Sprintf("rm -f '%s'", "/mnt/sys"+WakeWordConfigPath)); err != nil {
+			return err
+		}
+		if logFn != nil {
+			logFn("[CFG] Kata pemicu memakai bawaan firmware (Alexa).")
+		}
+		return nil
+	}
+	if err := c.writeRemoteFile("/mnt/sys"+WakeWordConfigPath, append(payload, '\n'), "0600"); err != nil {
+		return err
+	}
+	normalized, _ := NormalizeWakeWord(cfg.WakeWord)
+	if logFn != nil {
+		logFn(fmt.Sprintf("[CFG] Kata pemicu '%s' disimpan (0600).", normalized))
+	}
+	return nil
+}
+
 func GenerateUUIDv4() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
@@ -1237,6 +1305,12 @@ func (c *Client) applyUserConfigOnMountedSys(cfg UserConfig, freshClientID bool,
 		} else {
 			logFn("[CFG] Mode Xiaozhi/Tenclass + Optional Device Plane diterapkan.")
 		}
+	}
+
+	// The wake word lives in its own file so config.json — Genius MCP and Device
+	// Plane included — is never rewritten when the choice changes.
+	if err := c.applyWakeWordOnMountedSys(cfg, logFn); err != nil {
+		return err
 	}
 
 	if cfg.EnableSSH && strings.TrimSpace(cfg.SSHPublicKey) != "" {
@@ -1384,6 +1458,7 @@ for f in \
   /mnt/sys/etc/init.d/S99xiaozhi \
   /mnt/sys/opt/bt/lib/ladspa/clova_bt_eq.so \
   /mnt/sys/opt/mww/model/alexa.tflite \
+  /mnt/sys/opt/mww/model/jarvis.tflite \
   /mnt/sys/opt/xiaozhi/sounds/greet.raw; do
   [ -s "$f" ] || { echo "MISSING: $f"; exit 1; }
 done

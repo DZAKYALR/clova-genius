@@ -55,6 +55,20 @@ Validasi:
 - `https://` selalu dipakai dengan verifikasi sertifikat penuh. `http://` hanya diizinkan untuk host loopback, privat, atau link-local (server sendiri di LAN); `http://` ke host publik ditolak agar token aktivasi tidak dikirim terbuka.
 - `loadClovaConfig` di klien mengulang pemeriksaan yang sama sebelum memakai berkas.
 
+## Kata pemicu (wake word)
+
+Portal punya pilihan **Kata pemicu (wake word)** dengan tombol **Simpan kata pemicu** tersendiri, dengan pola yang sama seperti Server OTA: hotspot tetap hidup dan halaman dimuat ulang di tempat.
+
+- Pilihan: **Alexa** (bawaan) dan **Jarvis** ("Hey Jarvis").
+- Hanya **satu model** yang dimuat oleh mesin microWakeWord yang sudah ada (`/opt/mww/bin/kws_stdin`), jadi CPU dan RAM tidak bertambah saat model kedua ikut dipasang.
+- Berpindah kata pemicu **tidak** perlu flash ulang, tidak perlu mengetik ulang sandi Wi-Fi, dan tidak mengaktifkan ulang Xiaozhi.
+- Pilihan disimpan di `/etc/xiaozhi/wakeword.json` (mode 0600, root). Berkas terpisah ini dipakai agar `config.json` tidak pernah ditulis ulang. Bawaan (Alexa) diwakili oleh **tidak adanya berkas**, sehingga "kembali ke bawaan" tidak meninggalkan sisa.
+- Klien membaca berkas itu di `loadClovaConfig`, lalu `resolveWakeWordSpec` memilih satu model. Nama yang tidak dikenal atau berkas model yang hilang **tidak pernah** dimuat: klien jatuh kembali ke Alexa dan mencetak alasannya (`[KWS] Model kustom tidak ditemukan -> fallback otomatis ke Alexa`).
+- Nilai `cutoff` dan `window` diambil dari `/opt/mww/model/<nama>.json`, jadi Jarvis memakai `probability_cutoff: 0.97` dan `sliding_window_size: 5` miliknya sendiri, bukan nilai Alexa.
+- Windows Installer punya pilihan yang sama dan menulis berkas yang sama, sehingga hasilnya konsisten tanpa reflash.
+
+Validasi: portal dan installer hanya menerima model yang benar-benar dikirim di `/opt/mww/model`. Nama lain (mis. `jason`) ditolak dengan pesan galat, bukan ditulis diam-diam.
+
 ## Bunyi startup
 
 Perangkat ini memutar `startup_chime_and_welcome.pcm` dari dalam klien Go (sekali per cold boot, penanda di tmpfs). Supervisor **tidak** lagi memutar `startup.wav` sendiri, supaya bunyi tidak dobel. Aset vendor `kr/b_bootUp.mp3` (SHA256 `72386d6d861409e1f10cd8a7519de14298edc51fbb3014da2910052b2f710941`) tetap tersedia lewat `--startup-chime` untuk build lain.
@@ -63,10 +77,13 @@ Perangkat ini memutar `startup_chime_and_welcome.pcm` dari dalam klien Go (sekal
 
 Sebelum rollout, uji dua HP, DHCP/DNS captive, koneksi ulang setelah sandi salah, perpindahan profil, durasi 60 detik/5 menit pada perangkat, tombol bersamaan dan indikator audio/LED. Verifikasi isolasi IPv4 dan IPv6, termasuk akses SSH dan layanan lokal dari AP. Uji reboot atau putus daya saat pengujian kandidat dan pastikan profil lama masih berlaku. Setelah perangkat kembali STA, periksa audio, Bluetooth, fungsi tombol, wake word, aktivasi Xiaozhi dan Genius MCP.
 
+Untuk kata pemicu: pilih Jarvis di portal, pastikan penyimpanan kata pemicu tidak meminta sandi Wi-Fi, lalu ucapkan "Hey Jarvis" setelah perangkat tersambung kembali. Buka ulang portal (pilihan harus tetap Jarvis), lalu cold boot dan ulangi — pilihan harus bertahan. Terakhir kembali ke Alexa dan pastikan "Alexa" berfungsi lagi.
+
 ## Diagnosis cepat
 
 - **"Sesi portal tidak valid" di HP.** Periksa `Sec-Fetch-Site`/`Origin` yang dikirim HP. Hanya origin asing eksplisit yang boleh ditolak; `Origin: null` dan `Sec-Fetch-Site: cross-site` harus diterima. `go test -run TestPortalAcceptsAndroidCaptivePortalPost ./cmd/clova-wifi` menutup regresi ini.
 - **Server OTA ditolak.** Pesan galat menyebut alasannya. `http://` ke host publik memang ditolak; pakai `https://`. `go test -run 'TestServerURL|TestServerConfig|TestPortalSavesServer|TestPortalRejectsUnusable' ./cmd/clova-wifi` menutup regresi ini.
 - **Perangkat tetap menyambung ke server lama.** Periksa `/etc/xiaozhi/server.json` dan baris `[OTA] Menghubungi …` di log klien. Bila `server.json` ada, `ws_url` di `config.json` sengaja diabaikan.
+- **Kata pemicu tidak berubah.** Periksa `/etc/xiaozhi/wakeword.json` dan baris `[KWS] Wake word lokal aktif (…)` di log klien. Baris `[KWS] Model kustom tidak ditemukan` berarti berkas `/opt/mww/model/<nama>.tflite` hilang. `go test -run 'WakeWord' ./...` menutup regresi ini.
 - **Panduan suara terdengar seperti chipmunk.** Format WAV salah. Jalankan `clova-wifi check`; ia menolak apa pun yang bukan 48 kHz stereo 16-bit. Ukur juga durasi putar: `start.wav` harus ≈8,6 detik, bukan ≈5,2 detik.
 - **Kandidat gagal padahal sandi benar.** Lihat `/tmp/clova-wifi.log`; baris `station test failed (wpa_state=…)` memuat ringkasan supplicant. Bandingkan blok `network={…}` dengan `wpa_clova.conf` yang sudah terbukti (`key_mgmt=WPA-PSK`, tanpa `proto`/`pairwise`).

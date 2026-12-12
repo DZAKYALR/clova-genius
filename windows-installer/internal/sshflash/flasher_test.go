@@ -357,3 +357,76 @@ func TestFindExistingVerifiedOriginalBackupAndUniqueDir(t *testing.T) {
 		t.Fatalf("backup overwrote existing directory %q!", rec1.Dir)
 	}
 }
+
+func TestWakeWordOnlyAcceptsShippedModels(t *testing.T) {
+	// The firmware ships alexa and jarvis. Anything else must be refused rather
+	// than silently written, so the device never loses its wake word.
+	for _, ok := range []string{"jarvis", "Jarvis", "  JARVIS  "} {
+		got, err := NormalizeWakeWord(ok)
+		if err != nil {
+			t.Fatalf("NormalizeWakeWord(%q) rejected a shipped model: %v", ok, err)
+		}
+		if got != "jarvis" {
+			t.Fatalf("NormalizeWakeWord(%q)=%q want jarvis", ok, got)
+		}
+	}
+	// Empty and the default both mean "leave the firmware default alone".
+	for _, empty := range []string{"", "   ", "alexa", "ALEXA"} {
+		got, err := NormalizeWakeWord(empty)
+		if err != nil {
+			t.Fatalf("NormalizeWakeWord(%q) error: %v", empty, err)
+		}
+		if got != "" {
+			t.Fatalf("NormalizeWakeWord(%q)=%q want empty (default)", empty, got)
+		}
+	}
+	// A model that is not shipped must never reach the device.
+	for _, bad := range []string{"jason", "clova", "nara", "alexa;jarvis", "jarvis.tflite"} {
+		if _, err := NormalizeWakeWord(bad); err == nil {
+			t.Fatalf("NormalizeWakeWord(%q) accepted an unavailable model", bad)
+		}
+	}
+}
+
+func TestBuildWakeWordJSON(t *testing.T) {
+	// The default is represented by the absence of the file.
+	for _, def := range []string{"", "alexa"} {
+		payload, err := BuildWakeWordJSON(def)
+		if err != nil {
+			t.Fatalf("BuildWakeWordJSON(%q) error: %v", def, err)
+		}
+		if payload != nil {
+			t.Fatalf("BuildWakeWordJSON(%q) should not produce a file, got %s", def, payload)
+		}
+	}
+	payload, err := BuildWakeWordJSON("jarvis")
+	if err != nil {
+		t.Fatalf("BuildWakeWordJSON error: %v", err)
+	}
+	var parsed struct {
+		WakeWord string `json:"wake_word"`
+	}
+	if err := json.Unmarshal(payload, &parsed); err != nil {
+		t.Fatalf("wake word file is not valid json: %v", err)
+	}
+	if parsed.WakeWord != "jarvis" {
+		t.Fatalf("wake_word=%q want jarvis", parsed.WakeWord)
+	}
+	if _, err := BuildWakeWordJSON("jason"); err == nil {
+		t.Fatal("an unavailable model produced a wake word file")
+	}
+}
+
+func TestConfigJSONIsUnaffectedByWakeWord(t *testing.T) {
+	// config.json carries Genius MCP and the Device Plane, so the wake word must
+	// never appear in it: it lives in its own file.
+	for _, wake := range []string{"", "alexa", "jarvis"} {
+		b, err := BuildConfigJSON(UserConfig{WakeWord: wake})
+		if err != nil {
+			t.Fatalf("BuildConfigJSON error: %v", err)
+		}
+		if bytes.Contains(bytes.ToLower(b), []byte("wake")) {
+			t.Fatalf("wake word leaked into config.json for %q: %s", wake, b)
+		}
+	}
+}

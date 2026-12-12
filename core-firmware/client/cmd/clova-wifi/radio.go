@@ -648,7 +648,7 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 	if err != nil {
 		return credentials{}, err
 	}
-	initJSON, err := json.Marshal(portalInit{APs: aps, Server: readServerConfig()})
+	initJSON, err := json.Marshal(portalInit{APs: aps, Server: readServerConfig(), WakeWord: readWakeWordConfig()})
 	if err != nil {
 		return credentials{}, err
 	}
@@ -713,25 +713,37 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 			}
 			return credentials{}, errors.New("portal request channel closed")
 		}
-		if !input.ServerOnly {
+		if !input.ServerOnly && !input.WakeOnly {
 			if !input.Cancel && !input.valid() {
 				return credentials{}, errors.New("invalid portal credentials")
 			}
 			return input, nil
 		}
 		failure := ""
-		if err := writeServerConfig(input.Server); err != nil {
-			log.Println("Provisioning: server configuration rejected:", err)
-			failure = err.Error()
-		} else {
-			// A different server will not know this device, so the activation
-			// code from the previous server is stale. The device identity in
-			// /etc/xiaozhi is deliberately left untouched.
-			_ = os.Remove("/tmp/xiaozhi-activation.json")
-			if input.Server == "" {
-				log.Print("Provisioning: OTA server reset to the built-in default")
+		switch {
+		case input.ServerOnly:
+			if err := writeServerConfig(input.Server); err != nil {
+				log.Println("Provisioning: server configuration rejected:", err)
+				failure = err.Error()
 			} else {
-				log.Print("Provisioning: OTA server set to ", input.Server)
+				// A different server will not know this device, so the activation
+				// code from the previous server is stale. The device identity in
+				// /etc/xiaozhi is deliberately left untouched.
+				_ = os.Remove("/tmp/xiaozhi-activation.json")
+				if input.Server == "" {
+					log.Print("Provisioning: OTA server reset to the built-in default")
+				} else {
+					log.Print("Provisioning: OTA server set to ", input.Server)
+				}
+			}
+		default:
+			if err := writeWakeWordConfig(input.WakeWord); err != nil {
+				log.Println("Provisioning: wake word rejected:", err)
+				failure = err.Error()
+			} else if input.WakeWord == "" {
+				log.Print("Provisioning: wake word reset to the default (alexa)")
+			} else {
+				log.Print("Provisioning: wake word set to ", input.WakeWord)
 			}
 		}
 		if err := json.NewEncoder(replyWrite).Encode(portalReply{Error: failure}); err != nil {

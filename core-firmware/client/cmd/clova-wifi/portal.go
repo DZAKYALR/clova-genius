@@ -31,12 +31,16 @@ type credentials struct {
 	// station attempt is not started and the hotspot stays up.
 	ServerOnly bool
 	Server     string
+	// WakeOnly marks a request that only changes the wake word.
+	WakeOnly bool
+	WakeWord string
 }
 
 // portalInit is handed to the portal process on stdin.
 type portalInit struct {
-	APs    []accessPoint `json:"aps"`
-	Server string        `json:"server"`
+	APs      []accessPoint `json:"aps"`
+	Server   string        `json:"server"`
+	WakeWord string        `json:"wake_word"`
 }
 
 // portalReply is written back to the portal process once a server-only change
@@ -117,6 +121,7 @@ h2{font-size:1.05rem;margin:1.6rem 0 .2rem}
 .hint{color:#52525b;font-size:.85rem;margin:.2rem 0}
 .notice{background:#dcfce7;border:1px solid #86efac;border-radius:.6rem;padding:.7rem;overflow-wrap:anywhere}
 .current{color:#52525b;font-size:.85rem;overflow-wrap:anywhere}
+select{font:inherit;padding:.7rem;margin:.35rem 0;width:100%;box-sizing:border-box}
 .save{background:#4f46e5;color:#fff;border:0;border-radius:.6rem;width:100%}
 .save.alt{background:#3f3f46}</style>
 <h1>Wi-Fi Clova</h1>
@@ -140,6 +145,13 @@ h2{font-size:1.05rem;margin:1.6rem 0 .2rem}
 <p class="hint">Kosongkan untuk memakai server bawaan Xiaozhi.me. Isi hanya jika Anda memakai server Xiaozhi sendiri.</p>
 <p class="current">Server saat ini: {{if .Server}}{{.Server}}{{else}}bawaan Xiaozhi.me{{end}}</p>
 <button class="save alt">Simpan server</button></form>
+<h2>Kata pemicu (wake word)</h2>
+<form action="/save-wakeword" method="post" autocomplete="off">
+<input type="hidden" name="nonce" value="{{.Nonce}}">
+<label for="wakeword">Panggil Clova dengan</label>
+<select id="wakeword" name="wakeword">{{range .WakeOptions}}<option value="{{.Name}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<p class="hint">Hanya satu model yang aktif, jadi CPU dan RAM tetap hemat. "Jarvis" berarti ucapkan "Hey Jarvis". Pilihan berlaku setelah Clova tersambung kembali.</p>
+<button class="save alt">Simpan kata pemicu</button></form>
 <form action="/cancel" method="post"><input type="hidden" name="nonce" value="{{.Nonce}}"><button>Batal</button></form>
 <script nonce="{{.ScriptNonce}}">(function(){
 var ssid=document.getElementById('ssid'),pw=document.getElementById('password'),open=document.getElementById('open');
@@ -166,6 +178,7 @@ type portal struct {
 	sent   bool
 	aps    []accessPoint
 	server string
+	wake   string
 	reply  *bufio.Reader
 	submit func(credentials) error
 }
@@ -204,7 +217,7 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	if r.Method != http.MethodPost || (r.URL.Path != "/save" && r.URL.Path != "/cancel" && r.URL.Path != "/save-server") {
+	if r.Method != http.MethodPost || (r.URL.Path != "/save" && r.URL.Path != "/cancel" && r.URL.Path != "/save-server" && r.URL.Path != "/save-wakeword") {
 		http.Error(w, "Permintaan tidak didukung.", http.StatusMethodNotAllowed)
 		return
 	}
@@ -222,6 +235,10 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/save-server" {
 		p.saveServer(w, r.PostForm.Get("server"))
+		return
+	}
+	if r.URL.Path == "/save-wakeword" {
+		p.saveWakeWord(w, r.PostForm.Get("wakeword"))
 		return
 	}
 	if p.sent {
@@ -279,7 +296,32 @@ func (p *portal) saveServer(w http.ResponseWriter, raw string) {
 	p.render(w, "Server OTA disimpan: "+requested)
 }
 
-// awaitReply blocks until the manager has persisted a server-only change.
+// saveWakeWord stores the chosen wake word, keeping the hotspot up so the phone
+// keeps its page. Only one model is ever active, so CPU and RAM stay flat.
+func (p *portal) saveWakeWord(w http.ResponseWriter, raw string) {
+	requested, err := normalizeWakeWord(raw)
+	if err != nil {
+		http.Error(w, "Kata pemicu tidak dapat dipakai.", http.StatusBadRequest)
+		return
+	}
+	if requested == p.wake || (requested == "" && p.wake == defaultWakeWord) {
+		p.render(w, "Kata pemicu tidak berubah.")
+		return
+	}
+	if err := p.submit(credentials{WakeOnly: true, WakeWord: requested}); err != nil {
+		http.Error(w, "Portal tidak siap.", http.StatusInternalServerError)
+		return
+	}
+	if failure := p.awaitReply(); failure != "" {
+		http.Error(w, "Kata pemicu gagal disimpan: "+failure+".", http.StatusInternalServerError)
+		return
+	}
+	p.wake = requested
+	p.render(w, "Kata pemicu disimpan: panggil Clova dengan \""+wakeWordPhrase(requested)+"\".")
+}
+
+// awaitReply blocks until the manager has persisted a server-only or wake-word
+// change.
 func (p *portal) awaitReply() string {
 	if p.reply == nil {
 		return ""
@@ -301,6 +343,19 @@ func (p *portal) render(w http.ResponseWriter, message string) {
 		http.Error(w, "Portal tidak siap.", http.StatusInternalServerError)
 		return
 	}
+	type option struct {
+		Name     string
+		Label    string
+		Selected bool
+	}
+	current := p.wake
+	if current == "" {
+		current = defaultWakeWord
+	}
+	options := make([]option, 0, len(wakeWordModels))
+	for _, model := range wakeWordModels {
+		options = append(options, option{Name: model.Name, Label: model.Label, Selected: model.Name == current})
+	}
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+scriptNonce+"'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = page.Execute(w, struct {
@@ -308,8 +363,9 @@ func (p *portal) render(w http.ResponseWriter, message string) {
 		ScriptNonce string
 		APs         []accessPoint
 		Server      string
+		WakeOptions []option
 		Notice      string
-	}{p.nonce, scriptNonce, p.aps, p.server, message})
+	}{p.nonce, scriptNonce, p.aps, p.server, options, message})
 }
 
 func newNonce() (string, error) {
@@ -376,7 +432,7 @@ func servePortal() error {
 	}
 	defer ln.Close()
 	server := http.Server{
-		Handler:           &portal{nonce: nonce, aps: init.APs, server: init.Server, reply: reply, submit: func(c credentials) error { return json.NewEncoder(os.Stdout).Encode(c) }},
+		Handler:           &portal{nonce: nonce, aps: init.APs, server: init.Server, wake: init.WakeWord, reply: reply, submit: func(c credentials) error { return json.NewEncoder(os.Stdout).Encode(c) }},
 		ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 7 * time.Second, WriteTimeout: 7 * time.Second,
 		IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096,
 		ErrorLog: log.New(io.Discard, "", 0),
