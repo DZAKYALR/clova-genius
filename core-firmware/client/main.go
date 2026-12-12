@@ -705,6 +705,7 @@ type ClovaApp struct {
 	pendingBTAction    atomic.Int32 // 1 = enable BT after TTS stop, -1 = disable BT
 	mediaStartedInSess atomic.Int32 // 1 = media.play_url / resume triggered during active voice turn
 	goodbyeLock        atomic.Bool
+	btNotifyMu         sync.Mutex // serialises BT voice notifications with BT mode transitions
 
 	wsMu      sync.Mutex
 	wsConn    *websocket.Conn
@@ -1411,19 +1412,20 @@ func (a *ClovaApp) setBluetoothMode(enable bool) {
 		a.setState(StateBluetooth)
 		a.player.AbortStream()
 		a.closeWS()
-		// Play rising tone BEFORE releasing mixer & starting bluealsa-aplay
-		a.player.PlayPip(523, 880, 90)
+		// Dewi: "Mode Bluetooth aktif. Ponsel dapat terhubung." (sebelum mixer dilepas ke BlueALSA)
+		a.playBTClip(btVoiceActivePCM)
 		a.player.mixer.SetSuspended(true)
-		out, err := exec.Command("/opt/bt/bin/clova-bt-ctl", "start").CombinedOutput()
+		out, err := exec.Command(btCtlPath(), "start").CombinedOutput()
 		if err != nil {
 			fmt.Printf("[BT] Gagal aktifkan Bluetooth: %v (%s)\n", err, strings.TrimSpace(string(out)))
-			_ = exec.Command("/opt/bt/bin/clova-bt-ctl", "stop").Run()
+			_ = exec.Command(btCtlPath(), "stop").Run()
 			a.player.mixer.SetSuspended(false)
 			a.player.PlayPip(440, 330, 90)
 			a.setState(StateStandby)
 			return
 		}
 		a.btActive.Store(true)
+		go a.watchBTConnection()
 		fmt.Println("[BT] Bluetooth Speaker aktif! Pair ke 'Clova ON+' (tahan tombol BT atau ucapkan 'Alexa, matikan bluetooth' untuk keluar)")
 	} else {
 		if !a.btActive.Load() && a.State() != StateBluetooth {
@@ -1432,12 +1434,15 @@ func (a *ClovaApp) setBluetoothMode(enable bool) {
 		fmt.Println("[BT] Keluar mode Bluetooth Speaker -> kembali ke Xiaozhi ...")
 		a.btActive.Store(false)
 		a.btMuted.Store(false)
-		_ = exec.Command("/opt/bt/bin/clova-bt-ctl", "stop").Run()
+		a.btNotifyMu.Lock()
+		_ = exec.Command(btCtlPath(), "stop").Run()
 		a.player.mixer.SetSuspended(false)
 		if a.State() == StateBluetooth {
-			a.player.PlayPip(784, 523, 80)
+			// Dewi: "Kembali ke mode Xiaozhi."
+			a.playBTClip(btVoiceExitPCM)
 			a.setState(StateStandby)
 		}
+		a.btNotifyMu.Unlock()
 		fmt.Println("[BT] Kembali ke mode Xiaozhi STANDBY")
 	}
 }

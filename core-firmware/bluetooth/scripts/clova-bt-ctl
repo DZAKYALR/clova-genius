@@ -53,6 +53,7 @@ watch_bt() {
                     string:org.bluez.Adapter1 string:Pairable variant:boolean:false >/dev/null 2>&1 || true
                 /usr/local/bin/clova-led blue >/dev/null 2>&1 || true
                 last_state="conn:$devpath"
+                echo "connected" > "$LOG_DIR/state"
                 rm -f "$PCM_CACHE"
             fi
             # Cache active BlueALSA PCM path ONCE and ensure SoftVolume=true
@@ -77,6 +78,7 @@ watch_bt() {
                     string:org.bluez.Adapter1 string:Discoverable variant:boolean:true >/dev/null 2>&1 || true
                 /usr/local/bin/clova-led cyan >/dev/null 2>&1 || true
                 last_state="idle"
+                echo "idle" > "$LOG_DIR/state"
             fi
             sleep 4
         fi
@@ -85,7 +87,7 @@ watch_bt() {
 
 start_bt() {
     mkdir -p "$LOG_DIR" "$RUN_DIR" /var/lib/bluetooth
-    rm -f "$PCM_CACHE"
+    rm -f "$PCM_CACHE" "$LOG_DIR/state"
 
     # 1. Load kernel HCI UART modules if needed
     lsmod | grep -q '^btqca ' || insmod /lib/modules/4.9.68/kernel/drivers/bluetooth/btqca.ko
@@ -240,18 +242,21 @@ avrcp_cmd() {
 
 pause_audio() {
     avrcp_cmd Pause
+    aplay_stop
+}
+
+aplay_stop() {
     kill_pidfile aplay
     for pid in $(ps | awk '/\/opt\/bt\/libexec\/bluealsa-aplay/ && !/awk/ {print $1}'); do
         kill "$pid" 2>/dev/null || true
     done
 }
 
-resume_audio() {
+aplay_start() {
     if [ ! -S "$RUN_DIR/system_bus_socket" ]; then
         return 0
     fi
     if [ -f "$LOG_DIR/aplay.pid" ] && kill -0 "$(cat "$LOG_DIR/aplay.pid")" 2>/dev/null; then
-        avrcp_cmd Play
         return 0
     fi
     ALSA_CONFIG_PATH=/opt/bt/etc/alsa-bt.conf \
@@ -261,6 +266,10 @@ resume_audio() {
     APPID=$!
     echo "$APPID" > "$LOG_DIR/aplay.pid"
     chrt -r -p 20 "$APPID" 2>/dev/null || renice -n -10 "$APPID" 2>/dev/null || true
+}
+
+resume_audio() {
+    aplay_start
     avrcp_cmd Play
 }
 
@@ -269,8 +278,10 @@ case "${1:-}" in
     stop)         stop_bt ;;
     pause-audio)  pause_audio ;;
     resume-audio) resume_audio ;;
+    aplay-stop)   aplay_stop ;;
+    aplay-start)  aplay_start ;;
     volume)       set_volume "${2:-75}" ;;
     status)       status_bt ;;
     _watch)       watch_bt ;;
-    *)            echo "Usage: $0 {start|stop|pause-audio|resume-audio|volume <0-100>|status}" >&2; exit 1 ;;
+    *)            echo "Usage: $0 {start|stop|pause-audio|resume-audio|aplay-stop|aplay-start|volume <0-100>|status}" >&2; exit 1 ;;
 esac
