@@ -116,3 +116,46 @@ func TestWakeWordNameIsOnlyAcceptedWhenShipped(t *testing.T) {
 		}
 	}
 }
+
+func TestBannerReportsTheVersionOfTheImageThatWasCut(t *testing.T) {
+	dir := t.TempDir()
+	previous := clovaReleasePath
+	defer func() { clovaReleasePath = previous }()
+
+	clovaReleasePath = filepath.Join(dir, "clova-release")
+
+	// A device whose release file is missing must still print something usable
+	// rather than an empty version.
+	if got := clovaVersion(); got != compiledInClovaVersion {
+		t.Fatalf("missing release file gave %q, want %q", got, compiledInClovaVersion)
+	}
+
+	// The builder writes these lines; only CLOVA_VERSION matters here.
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(clovaReleasePath, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("CLOVA_EDITION=\"Clova Xiaozhi Edition\"\nCLOVA_VERSION=\"1.1.0\"\nCLOVA_DEFAULT_BACKEND=\"https://api.tenclass.net/xiaozhi/ota/\"\n")
+	if got := clovaVersion(); got != "1.1.0" {
+		t.Fatalf("banner would read v%s, want v1.1.0", got)
+	}
+
+	// A malformed or keyless file falls back instead of printing nothing.
+	for _, body := range []string{
+		"CLOVA_EDITION=\"Clova Xiaozhi Edition\"\n",
+		"CLOVA_VERSION=\n",
+		"CLOVA_VERSION=\"\"\n",
+	} {
+		write(body)
+		if got := clovaVersion(); got != compiledInClovaVersion {
+			t.Fatalf("release file %q gave %q, want the fallback %q", body, got, compiledInClovaVersion)
+		}
+	}
+
+	// The compiled-in fallback must track the edition the package advertises.
+	if compiledInClovaVersion != "1.1" {
+		t.Fatalf("compiledInClovaVersion is %q, but this release is v1.1", compiledInClovaVersion)
+	}
+}

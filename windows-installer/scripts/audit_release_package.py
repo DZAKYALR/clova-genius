@@ -39,7 +39,7 @@ RELEASE_KWS_STDIN_PREFIX = "859a969b"
 EXPECTED_CLOVA_WIFI = "621996736161df6762690ece1b92fdfe3fd6ace93b482709df0c2edfa40660a9"
 # Same idea for the client: this is the exact build verified over three cold
 # boots on Clova #1, including the log line that names the active wake word.
-EXPECTED_CLIENT = "0f7c8108301738e0bb3cc4912723791f2c9ff4cec609fbd936b4da981e666c64"
+EXPECTED_CLIENT = "b4a6797bad1a627e29ed6ea84bc5b2ed920b89b1cc5b181e03cc660c96d4bdb6"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",
@@ -196,7 +196,10 @@ def main(target):
             check(f"absent: {name}", name not in members)
 
         release = blob("etc/clova-release")
-        check("CLOVA_VERSION is 1.1.0", b'CLOVA_VERSION="1.1.0"' in release)
+        # The client banner prints whatever CLOVA_VERSION says, so this file is
+        # the single source of truth for the version a device reports at boot.
+        check("CLOVA_VERSION is 1.1.0 (the boot banner reads this file)",
+              b'CLOVA_VERSION="1.1.0"' in release)
         check("both wake words are advertised",
               b'CLOVA_WAKE_WORDS="alexa,jarvis"' in release)
         check("default wake word is alexa",

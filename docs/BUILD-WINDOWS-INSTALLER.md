@@ -52,7 +52,7 @@ dikalibrasi (`jarvis.json` → `probability_cutoff` 0.9). Tanpa ini, perangkat y
 di-flash ulang akan memakai cutoff apa pun yang kebetulan ada di base.
 
 Rootfs v1.1 yang dirilis: 74 981 862 B, SHA256
-`f882beb529c15e9088c99d24931d42a3cf0b4eec1a0c816345c7725cc6a1354f`. Bandingkan
+`83b6e6e8544bc280ef66e0342bcb13c64073e9574d04f1d046842fa934bfdbe1`. Bandingkan
 selalu dengan nilai ini setelah membangun ulang.
 
 Untuk Wi-Fi provisioning, tambahkan `--wifi-bin`, `--wifi-firewall-bin`, dan

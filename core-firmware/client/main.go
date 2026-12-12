@@ -479,6 +479,33 @@ type ClovaConfig struct {
 	WakeWindow       int     `json:"wake_window,omitempty"`
 }
 
+// clovaReleasePath is written by the rootfs builder with the version of the
+// image being cut. Reading it makes the running image the authority on its own
+// version, so the banner cannot claim v1.0 on a device running v1.1.
+var clovaReleasePath = "/etc/clova-release"
+
+// compiledInClovaVersion is only a fallback for a device whose release file is
+// missing or unreadable; it should track internal/edition.Version.
+const compiledInClovaVersion = "1.1"
+
+func clovaVersion() string {
+	b, err := os.ReadFile(clovaReleasePath)
+	if err != nil {
+		return compiledInClovaVersion
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "CLOVA_VERSION=") {
+			continue
+		}
+		value := strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "CLOVA_VERSION=")), `"'`)
+		if value != "" {
+			return value
+		}
+	}
+	return compiledInClovaVersion
+}
+
 func loadClovaConfig() *ClovaConfig {
 	cfg := &ClovaConfig{
 		OTAURL:     otaURL,
@@ -2316,7 +2343,7 @@ func main() {
 	flag.Parse()
 
 	fmt.Println("========================================")
-	fmt.Println("  Clova Xiaozhi Edition v1.0 (Tenclass)")
+	fmt.Printf("  Clova Xiaozhi Edition v%s (Tenclass)\n", clovaVersion())
 	fmt.Println("  On-Demand WS | Instant Greet | 30s | Goodbye")
 	fmt.Println("========================================")
 
