@@ -57,36 +57,35 @@ Clova-Xiaozhi-v1.1-Windows-x64/
 ## 2. Commit & tag rilis
 
 Branch: `dev/v1.1-clova1-wifi-ap-20261212`
-Commit terakhir: `c38b225` — *docs(v1.1): write the blueprints, the test matrix,
-and the release handover*
 
-Buat tag rilis **`v1.1`** menunjuk `c38b225`:
+Buat tag rilis **`v1.1`** menunjuk **HEAD branch saat Anda mulai**:
 
 ```sh
-git tag -a v1.1 c38b225 -m "Clova Xiaozhi Edition v1.1"
+git fetch origin
+TAG_COMMIT=$(git rev-parse origin/dev/v1.1-clova1-wifi-ap-20261212)
+git tag -a v1.1 "$TAG_COMMIT" -m "Clova Xiaozhi Edition v1.1"
 git push origin v1.1
 ```
 
-Commit ini adalah HEAD branch saat handover ditulis — ia memuat seluruh blueprint
-dan handover ini. **Aman dilakukan** karena sejak tag firmware beku `30aa504`
-sampai `c38b225` **tidak ada satu pun berkas firmware atau installer yang
-berubah** — hanya `CHANGELOG.md`, `README.md`, `AGENTS.md`, dan dokumen:
+HEAD branch saat handover ini ditulis adalah `c38b225` (commit dokumen; handover
+ini sendiri menambah satu commit dokumen setelahnya). Yang penting bukan angka
+itu, melainkan **dua bukti** ini — jalankan keduanya dengan `$TAG_COMMIT`:
 
 ```sh
-git diff --name-only 30aa504 c38b225 -- core-firmware/ optional-integrations/
+# 1. Firmware tidak berubah sejak pembekuan:
+git diff --name-only 30aa504 "$TAG_COMMIT" -- core-firmware/ optional-integrations/
 # (harus kosong)
 
-git diff --name-only 153b473 c38b225 -- windows-installer/
-# (harus kosong juga — installer byte-identical dengan yang ada di paket)
+# 2. Installer tidak berubah sejak perbaikan keempat:
+git diff --name-only 153b473 "$TAG_COMMIT" -- windows-installer/
+# (harus kosong)
 ```
 
-Jadi rootfs di paket ini **identik** dengan firmware yang dibekukan dan diuji di
-Clova #1, dan installer di paket ini **byte-identical** dengan yang dibangun dari
-`153b473`.
-
-Bila branch sudah bergerak lagi saat Dot mulai: pakai **HEAD branch** sebagai
-tag, lalu buktikan ulang kedua perintah di atas kosong **dan** bangun ulang
-installer (harus menghasilkan `464a8a5a…`).
+Bila keduanya kosong, rootfs di paket ini **identik** dengan firmware yang
+dibekukan dan diuji di Clova #1, dan installer di paket ini **byte-identical**
+dengan yang dibangun dari `153b473`. Bila **salah satu tidak kosong**: berhenti,
+bangun ulang installer, jalankan audit paket, dan bandingkan hasilnya dengan
+`464a8a5a…` sebelum melanjutkan.
 
 **Jangan** memindahkan tag `v1.1-clova1-final-20261212`, dan jangan membuat tag
 `v1.1` menunjuk commit yang tidak memuat installer yang ada di paket — yaitu
@@ -173,7 +172,9 @@ Sesuaikan tautan/bahasa bila perlu, tetapi **jangan** menghapus bagian "Batas v1
 
 ```sh
 # 1. Tag (lihat §2)
-git tag -a v1.1 c38b225 -m "Clova Xiaozhi Edition v1.1"
+git fetch origin
+TAG_COMMIT=$(git rev-parse origin/dev/v1.1-clova1-wifi-ap-20261212)
+git tag -a v1.1 "$TAG_COMMIT" -m "Clova Xiaozhi Edition v1.1"
 git push origin v1.1
 
 # 2. Buat release + unggah dua aset
@@ -220,7 +221,7 @@ Keduanya harus `a1a74594d57be7aa35af3f7ff2339634b0c3888e04d3c1e8a83b3d1c5bab8e30
 - [ ] zip byte-reproducible dengan recipe deterministik
 - [ ] `git diff --name-only 30aa504 <tag> -- core-firmware/` kosong
 - [ ] `git diff --name-only 153b473 <tag> -- windows-installer/` kosong
-- [ ] tag `v1.1` dibuat di `c38b225` (atau HEAD branch) dan di-push
+- [ ] tag `v1.1` dibuat di HEAD branch dan di-push
 - [ ] dua aset terunggah dan hash-nya cocok
 - [ ] release notes memuat bagian "Batas v1.1"
 - [ ] tag firmware beku masih `30aa504…`
