@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -27,9 +28,41 @@ type nandAudit struct {
 // read-only NAND audit did not clear the device for write operations.
 type NANDAuditError struct {
 	Detail string
+	// SearchedFolder is the folder the operator selected, which the installer
+	// searched for a verified historical baseline.
+	SearchedFolder string
+	// ProofReason explains why no verified historical baseline cleared the
+	// finding: no report was found, the backup records a different fault, or the
+	// backup no longer verifies.
+	ProofReason string
 }
 
 func (e *NANDAuditError) Error() string { return e.Detail }
+
+// Guidance is the operator-facing instruction for a finding that blocked a
+// write. It names the folder that was searched and the two ways to supply a
+// verified baseline, so a block is never a dead end.
+func (e *NANDAuditError) Guidance() string {
+	var b strings.Builder
+	b.WriteString("Audit NAND mtd1 tidak dapat membuka izin tulis untuk perangkat ini.\n\n")
+	if e.SearchedFolder != "" {
+		b.WriteString("Folder backup yang diperiksa:\n" + e.SearchedFolder + "\n\n")
+	}
+	if e.ProofReason != "" {
+		b.WriteString("Hasil pemeriksaan: " + e.ProofReason + "\n\n")
+	}
+	b.WriteString("Yang bisa dilakukan:\n")
+	b.WriteString("1. Bila Anda sudah punya backup lengkap terverifikasi, isi kolom \"Folder Backup / Restore\" dengan " +
+		"folder yang memuatnya — folder itu berisi " + auditReportName + " dan " + backupManifestName +
+		" (mis. clova-full-backup-*). Installer mencari di folder itu beserta subfolder backup di dalamnya. " +
+		"Ulangi operasi setelah itu.\n")
+	b.WriteString("2. Bila belum ada, jalankan mode \"Backup Only\" lebih dahulu ke folder yang sama. Backup lengkap " +
+		"itu merekam pola ECC mtd1 saat ini, sehingga temuan yang sama dapat dibuktikan sebagai kerusakan lama " +
+		"dan bukan kerusakan baru.\n\n")
+	b.WriteString("Proteksi ECC ini tidak dapat dilewati: temuan yang baru atau yang belum terbukti tetap memblokir " +
+		"penulisan ke NAND, dan bootloader serta mtd0/mtd2/mtd3 tetap tidak pernah disentuh.")
+	return b.String()
+}
 
 func readNANDAudit(output string) (nandAudit, error) {
 	var audit nandAudit
@@ -56,7 +89,7 @@ func readNANDAudit(output string) (nandAudit, error) {
 	return audit, nil
 }
 
-func (a nandAudit) eccError() error {
+func (a nandAudit) eccError() *NANDAuditError {
 	if a.eccBlocks == 0 && a.failedDelta == 0 {
 		return nil
 	}
@@ -88,50 +121,86 @@ func (c *Client) scanNANDReadOnly(logFn LogFunc) (nandAudit, error) {
 	return readNANDAudit(report)
 }
 
-// CheckNANDWriteHealth gates NAND-backed operations on the ECC audit.
+const (
+	// auditReportName is the read-only NAND audit report a full backup writes.
+	auditReportName = "nand-audit.txt"
+	// backupManifestName is the checksum manifest that makes a backup verifiable.
+	backupManifestName = "SHA256SUMS.txt"
+)
+
+// historicalBackupCandidates lists the folders that may hold a verified
+// historical audit report, newest first.
 //
-// A clean scan clears the device for writing. A finding blocks the write
-// unless the caller supplies a checksum-verified historical backup that proves
-// the finding is byte-for-byte the one already recorded there — in that case
-// the write proceeds with a warning, because the damage predates this session
-// and refusing forever would make a device with one bad EC header permanently
-// unserviceable. Anything that cannot be proven historical, or that differs
-// from the baseline, still blocks.
-func (c *Client) CheckNANDWriteHealth(logFn LogFunc, historicalBackup ...string) error {
-	audit, err := c.scanNANDReadOnly(logFn)
-	if err != nil {
-		return err
-	}
-	finding := audit.eccError()
-	if finding == nil {
+// The folder the operator selects is the backup ROOT: every backup the installer
+// writes lands in a dated subfolder of it, so the root itself holds no audit
+// report. Reading the report from the root alone is why the historical
+// comparison never matched a real backup — the gate blocked every write even
+// though the proof sat one level down. Selecting a backup folder directly still
+// works, because the root is considered first.
+func historicalBackupCandidates(root string) []string {
+	root = strings.TrimSpace(root)
+	if root == "" {
 		return nil
 	}
-	if len(historicalBackup) != 0 && strings.TrimSpace(historicalBackup[0]) != "" {
-		matched, compareErr := c.matchesHistoricalECC(historicalBackup[0], audit)
-		switch {
-		case compareErr != nil:
-			if logFn != nil {
-				logFn("[NAND] Pembanding backup historis tidak dapat diverifikasi: " + compareErr.Error())
-			}
-		case matched:
-			if logFn != nil {
-				logFn("[NAND] PERINGATAN: " + finding.Error())
-				logFn("[NAND] Pola ECC identik dengan backup historis terverifikasi — temuan lama, bukan kerusakan baru. Operasi tulis dilanjutkan.")
-			}
-			return nil
+	var candidates []string
+	if isRegularFile(filepath.Join(root, auditReportName)) {
+		candidates = append(candidates, root)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return candidates
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			names = append(names, entry.Name())
 		}
 	}
-	return finding
+	// Backup folders are named after a timestamp, so descending order is newest first.
+	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	for _, name := range names {
+		dir := filepath.Join(root, name)
+		if isRegularFile(filepath.Join(dir, auditReportName)) {
+			candidates = append(candidates, dir)
+		}
+	}
+	return candidates
 }
 
-func (c *Client) matchesHistoricalECC(folder string, current nandAudit) (bool, error) {
-	if folder == "" || current.eccBlocks == 0 || len(current.errorLocations) != current.eccBlocks {
-		return false, nil
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+// proveHistoricalECC looks for a checksum-verified backup that already records
+// exactly the ECC pattern seen now. It returns the folder that matched, or the
+// reason nothing matched so the operator can be told what to do next.
+func (c *Client) proveHistoricalECC(root string, current nandAudit) (string, string) {
+	if current.eccBlocks == 0 || len(current.errorLocations) != current.eccBlocks {
+		return "", "temuan ECC tidak menyertakan lokasi tiap blok, sehingga tidak dapat dibandingkan dengan backup"
 	}
-	report, err := os.ReadFile(filepath.Join(folder, "nand-audit.txt"))
-	if os.IsNotExist(err) {
-		return false, nil
+	candidates := historicalBackupCandidates(root)
+	if len(candidates) == 0 {
+		return "", fmt.Sprintf("tidak ada %s di %s maupun di subfolder backup mana pun di dalamnya",
+			auditReportName, root)
 	}
+	var reasons []string
+	for _, candidate := range candidates {
+		same, err := c.backupRecordsSameFault(candidate, current)
+		switch {
+		case err != nil:
+			reasons = append(reasons, fmt.Sprintf("backup %s tidak dapat diverifikasi: %v", candidate, err))
+		case same:
+			return candidate, ""
+		default:
+			reasons = append(reasons, fmt.Sprintf("pola ECC di %s berbeda dari kondisi perangkat sekarang", candidate))
+		}
+	}
+	return "", strings.Join(reasons, "; ")
+}
+
+func (c *Client) backupRecordsSameFault(dir string, current nandAudit) (bool, error) {
+	report, err := os.ReadFile(filepath.Join(dir, auditReportName))
 	if err != nil {
 		return false, err
 	}
@@ -144,21 +213,67 @@ func (c *Client) matchesHistoricalECC(folder string, current nandAudit) (bool, e
 		!slices.Equal(previous.errorLocations, current.errorLocations) {
 		return false, nil
 	}
-	verified, err := VerifySHA256SumsFile(folder, "SHA256SUMS.txt")
+	verified, err := VerifySHA256SumsFile(dir, backupManifestName)
 	if err != nil {
 		return false, err
 	}
 	expected, ok := verified["mtd0-ecc.bin"]
 	if !ok {
-		return false, fmt.Errorf("manifest backup tidak memuat mtd0-ecc.bin")
+		return false, fmt.Errorf("%s tidak memuat mtd0-ecc.bin", backupManifestName)
 	}
 
-	// Verify the backup against the live device's bootloader partition.
-	// Pipe failure must fail the comparison rather than hashing a partial dump.
+	// Tie the backup to this device: the manifest pins the bootloader dump, so
+	// the live bootloader must still hash to it. Pipe failure must fail the
+	// comparison rather than hash a partial dump.
 	out, err := c.Run("set -e; set -o pipefail; /tmp/clova-nand-tool dump-ecc /dev/mtd0ro 2>/dev/null | sha256sum")
 	if err != nil {
 		return false, err
 	}
 	actual, _, _ := strings.Cut(strings.TrimSpace(out), " ")
 	return strings.EqualFold(actual, expected), nil
+}
+
+// CheckNANDWriteHealth gates NAND-backed operations on the ECC audit.
+//
+// A clean scan clears the device for writing. A finding blocks the write unless
+// the selected folder holds a checksum-verified backup that already records the
+// same fault — in that case the write proceeds with a warning, because the
+// damage predates this session and refusing forever would make a device with one
+// bad EC header permanently unserviceable. Anything that cannot be proven
+// historical, or that differs from the baseline, still blocks.
+func (c *Client) CheckNANDWriteHealth(logFn LogFunc, historicalBackup ...string) error {
+	audit, err := c.scanNANDReadOnly(logFn)
+	if err != nil {
+		return err
+	}
+	finding := audit.eccError()
+	if finding == nil {
+		return nil
+	}
+	if len(historicalBackup) == 0 {
+		finding.ProofReason = "tidak ada folder backup yang diberikan, sehingga tidak ada pembanding historis yang dapat diperiksa"
+		return finding
+	}
+	folder := strings.TrimSpace(historicalBackup[0])
+	if folder == "" {
+		finding.ProofReason = "kolom Folder Backup / Restore masih kosong, sehingga tidak ada pembanding historis yang dapat diperiksa"
+		return finding
+	}
+	finding.SearchedFolder = folder
+	matched, reason := c.proveHistoricalECC(folder, audit)
+	if matched != "" {
+		if logFn != nil {
+			logFn("[NAND] PERINGATAN: " + finding.Detail)
+			logFn("[NAND] Pola ECC identik dengan backup historis terverifikasi (" + matched +
+				") — temuan lama, bukan kerusakan baru. Operasi tulis dilanjutkan.")
+		}
+		return nil
+	}
+	finding.ProofReason = reason
+	if logFn != nil {
+		logFn("[NAND] Temuan ECC belum terbukti historis: " + reason)
+		logFn("[NAND] Arahkan folder backup ke folder yang berisi backup lengkap terverifikasi " +
+			"(" + auditReportName + " + " + backupManifestName + "), atau jalankan mode Backup Only lebih dahulu.")
+	}
+	return finding
 }

@@ -25,6 +25,22 @@ const (
 	ModeTestRAMBootOnly
 )
 
+// writesNAND reports whether a mode writes to mtd1 and must therefore clear the
+// ECC audit first.
+//
+// Backup Only and Test RAM Boot Only read NAND without writing a byte, and they
+// are what produces the audit report a later write compares against. They must
+// stay outside the gate: gating them would leave a device with a historical
+// fault unable to obtain the backup that proves the fault historical, which is
+// exactly the dead end this list exists to prevent.
+func writesNAND(mode OperationMode) bool {
+	switch mode {
+	case ModeFreshInstall, ModeUpdateKeepConfig, ModeConfigureOnly, ModeRestoreBackup:
+		return true
+	}
+	return false
+}
+
 type JobOptions struct {
 	Mode             OperationMode
 	BaseDir          string
@@ -242,10 +258,9 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	// RAM boot verdict: reaching RAM Linux can succeed while mtd1 still carries
 	// an ECC fault, and reporting that as a RAM boot failure hides the real
 	// state of the device. Reads and diagnostics stay available either way.
-	// A fault already recorded in the selected backup folder is treated as
-	// historical and only warns; a new or unproven one blocks.
-	switch opts.Mode {
-	case ModeFreshInstall, ModeUpdateKeepConfig, ModeConfigureOnly, ModeRestoreBackup:
+	// A fault already recorded in a verified backup inside the selected folder
+	// is treated as historical and only warns; a new or unproven one blocks.
+	if writesNAND(opts.Mode) {
 		cb.progress("Audit NAND", 64, "Memeriksa ECC mtd1 sebelum operasi tulis...")
 		if err := cli.CheckNANDWriteHealth(cb.log, opts.BackupDir); err != nil {
 			return fmt.Errorf("operasi tulis diblokir oleh audit NAND: %w", err)

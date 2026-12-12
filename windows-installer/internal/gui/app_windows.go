@@ -550,7 +550,8 @@ func (ui *installerUI) flushEvents() {
 		if ev.hasDone {
 			ui.setRunning(false)
 			var nandErr *sshflash.NANDAuditError
-			if ev.doneMode == orchestrator.ModeTestRAMBootOnly && errors.As(ev.doneErr, &nandErr) {
+			switch {
+			case ev.doneMode == orchestrator.ModeTestRAMBootOnly && errors.As(ev.doneErr, &nandErr):
 				// RAM Linux, RNDIS and SSH are up; only the NAND audit has a
 				// finding. Saying "gagal" here would misreport a healthy RAM
 				// session, so report what actually works and what is blocked.
@@ -564,12 +565,23 @@ func (ui *installerUI) flushEvents() {
 					"\nSesi RAM tetap dapat dipakai untuk diagnosis read-only."
 				procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(message))),
 					uintptr(unsafe.Pointer(u16("RAM siap — audit NAND perlu diperiksa"))), mbOK|mbIconWarn)
-			} else if ev.doneErr != nil {
+			case errors.As(ev.doneErr, &nandErr):
+				// A write was refused by the ECC audit. The protection stays, so
+				// the dialog must say which folder was searched and how to supply
+				// a verified baseline instead of leaving the operator stuck.
+				ui.appendLogLocal("[NAND] " + nandErr.Error())
+				if nandErr.ProofReason != "" {
+					ui.appendLogLocal("[NAND] " + nandErr.ProofReason)
+				}
+				procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16("Diblokir — audit NAND perlu backup historis."))))
+				procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(nandErr.Guidance()))),
+					uintptr(unsafe.Pointer(u16("Operasi tulis diblokir oleh proteksi ECC NAND"))), mbOK|mbIconWarn)
+			case ev.doneErr != nil:
 				ui.appendLogLocal("ERROR: " + ev.doneErr.Error())
 				procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16("Gagal — lihat detail pada log instalasi."))))
 				procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(ev.doneErr.Error()))),
 					uintptr(unsafe.Pointer(u16("Proses Gagal"))), mbOK|mbIconError)
-			} else if !ev.quietDone {
+			case !ev.quietDone:
 				ui.showSuccessDialog(ev.doneMode)
 			}
 		}

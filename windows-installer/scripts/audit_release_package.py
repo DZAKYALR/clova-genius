@@ -42,8 +42,9 @@ EXPECTED_CLOVA_WIFI = "621996736161df6762690ece1b92fdfe3fd6ace93b482709df0c2edfa
 EXPECTED_CLIENT = "b4a6797bad1a627e29ed6ea84bc5b2ed920b89b1cc5b181e03cc660c96d4bdb6"
 # The installer is fixed in place, so its digest is the only thing that
 # distinguishes the build that separates a healthy RAM session from a NAND ECC
-# finding from the one that reported "RAM Boot Only gagal" for both.
-EXPECTED_INSTALLER = "f4796832a1af6f6da01125e5c794125482a29a24a63989e0a7e10a3f71221fb1"
+# finding, and that finds the audit report inside the backup root, from the ones
+# that reported "RAM Boot Only gagal" or blocked every write.
+EXPECTED_INSTALLER = "c7e6aa80d9acf02e60b5888dc3be5b79aa076bd33d4a88a8dbd1dd8ba71bd253"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",
@@ -145,6 +146,9 @@ def main(target):
     check("reports a ready RAM session separately from the NAND audit",
           b"RAM/USB siap" in exe and b"Temuan ECC ini berasal dari isi NAND" in exe
           and b"RAM Boot Only gagal" not in exe)
+    check("tells the operator how to supply an ECC baseline instead of dead-ending",
+          b"Folder Backup / Restore" in exe and b"Backup Only" in exe
+          and b"nand-audit.txt" in exe)
 
     print("[AUDIT] firmware checksums")
     listed = {}

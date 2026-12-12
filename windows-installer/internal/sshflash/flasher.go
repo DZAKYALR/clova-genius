@@ -502,24 +502,22 @@ func (c *Client) TestRAMBootReadOnly(logFn LogFunc, historicalBackup ...string) 
 	if err != nil {
 		return hw, &NANDAuditError{Detail: err.Error()}
 	}
-	if err := audit.eccError(); err != nil {
-		detail := err.Error()
+	if finding := audit.eccError(); finding != nil {
 		if len(historicalBackup) != 0 {
-			matched, compareErr := c.matchesHistoricalECC(historicalBackup[0], audit)
-			switch {
-			case compareErr != nil:
-				if logFn != nil {
-					logFn("[BACKUP-HISTORIS] Pembanding tidak dapat diverifikasi: " + compareErr.Error())
-				}
-			case matched:
-				detail += " Pola ECC cocok dengan backup historis terverifikasi."
-			default:
-				if logFn != nil {
-					logFn("[BACKUP-HISTORIS] Tidak ada kecocokan terverifikasi.")
+			if folder := strings.TrimSpace(historicalBackup[0]); folder != "" {
+				finding.SearchedFolder = folder
+				matched, reason := c.proveHistoricalECC(folder, audit)
+				if matched != "" {
+					finding.Detail += " Pola ECC cocok dengan backup historis terverifikasi (" + matched + ")."
+				} else {
+					finding.ProofReason = reason
+					if logFn != nil {
+						logFn("[BACKUP-HISTORIS] " + reason)
+					}
 				}
 			}
 		}
-		return hw, &NANDAuditError{Detail: detail}
+		return hw, finding
 	}
 	if audit.goodHeaders == 0 {
 		return hw, &NANDAuditError{Detail: "Audit NAND mtd1 tidak menemukan header UBI EC yang valid."}

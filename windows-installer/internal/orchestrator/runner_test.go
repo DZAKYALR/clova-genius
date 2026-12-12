@@ -8,6 +8,23 @@ import (
 	"clova-xiaozhi-installer/internal/sshflash"
 )
 
+// Every mode that writes mtd1 must clear the ECC audit first, and the two
+// read-only modes must stay outside the gate: they are what produces the audit
+// report a later write compares against, so gating them would make a device with
+// a historical fault unable to obtain the proof that clears it.
+func TestOnlyWritingModesAreGatedByTheECCAudit(t *testing.T) {
+	for _, mode := range []OperationMode{ModeFreshInstall, ModeUpdateKeepConfig, ModeConfigureOnly, ModeRestoreBackup} {
+		if !writesNAND(mode) {
+			t.Errorf("mode %d writes mtd1 and must pass the ECC audit", mode)
+		}
+	}
+	for _, mode := range []OperationMode{ModeBackupOnly, ModeTestRAMBootOnly} {
+		if writesNAND(mode) {
+			t.Errorf("mode %d is read-only and must stay able to create the audit baseline", mode)
+		}
+	}
+}
+
 func TestValidateJobOptionsRequiresSSIDForFreshInstall(t *testing.T) {
 	if err := ValidateJobOptions(JobOptions{Mode: ModeFreshInstall}); err == nil {
 		t.Fatalf("expected Fresh Install with empty SSID to be rejected")
