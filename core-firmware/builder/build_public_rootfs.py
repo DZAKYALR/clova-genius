@@ -7,6 +7,7 @@ Strictly excludes all personal Wi-Fi configs, Xiaozhi activations, SSH keys, and
 import argparse
 import hashlib
 import io
+import json
 import os
 import stat
 import sys
@@ -45,6 +46,7 @@ REQUIRED_ENTRIES = (
     "opt/mww/bin/kws_stdin",
     "opt/mww/model/alexa.tflite",
     "opt/mww/model/jarvis.tflite",
+    "opt/mww/model/jarvis.json",
     "opt/xiaozhi/bin/pcm2opus",
     "opt/xiaozhi/bin/opus2pcm",
     "opt/ssh/sbin/dropbear",
@@ -189,6 +191,20 @@ def verify_output(out_path: str, extra_forbidden=(), experimental_wifi: bool = F
                         dlp_hits.append(f"forbidden-string({bad.decode('utf-8','replace')}):{n}")
                 if n == "opt/bt/etc/alsa-bt.conf" and b"controls [ 9.5 3.8 1.8 3.0 ]" not in data:
                     raise SystemExit("ERROR: Locked EQ preset [ 9.5 3.8 1.8 3.0 ] missing in alsa-bt.conf!")
+            # The Jarvis preset is calibrated. At the upstream cutoff of 0.97 the
+            # measured positive margin on the real engine was only 0.016, which
+            # made the preset barely trigger; the shipped manifest must carry the
+            # calibrated 0.90 or a freshly flashed device regresses.
+            if n == "opt/mww/model/jarvis.json" and m.isfile():
+                try:
+                    cutoff = float(json.loads(tar.extractfile(m).read())["micro"]["probability_cutoff"])
+                except Exception as exc:  # noqa: BLE001 - any parse failure is fatal
+                    raise SystemExit(f"ERROR: opt/mww/model/jarvis.json is not readable: {exc}")
+                if cutoff != 0.9:
+                    raise SystemExit(
+                        "ERROR: opt/mww/model/jarvis.json must carry the calibrated "
+                        f"probability_cutoff 0.9, not {cutoff}!"
+                    )
 
     required = REQUIRED_ENTRIES
     if experimental_wifi:

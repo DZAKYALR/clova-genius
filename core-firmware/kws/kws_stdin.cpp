@@ -332,6 +332,18 @@ int main(int argc, char **argv) {
     const int cooldown_ms = env_int("KWS_COOLDOWN_MS", 1500);
     const int pause_reset_ms = env_int("KWS_PAUSE_RESET_MS", 400);
     const int debug = env_int("KWS_DEBUG", 0);
+    // Calibration telemetry. Off unless the marker file exists, so the shipped
+    // behaviour is unchanged: it only adds stderr lines, never detections.
+    const float report_floor = env_float("KWS_REPORT_FLOOR", 0.15f);
+    // The marker lives on the writable rootfs so a calibration session survives
+    // a reboot; /tmp is a tmpfs and would be wiped. KWS_REPORT_FLOOR=0 disables
+    // the whole thing regardless of the marker.
+    const bool report_peak =
+        report_floor > 0.0f &&
+        (::access("/etc/xiaozhi/kws-report", F_OK) == 0 ||
+         ::access("/tmp/clova-kws-report", F_OK) == 0);
+    float excursion_peak = 0.0f;
+    bool in_excursion = false;
     const char *wake_name = std::getenv("KWS_NAME");
     if (!wake_name || !*wake_name) wake_name = "ALEXA";
 
@@ -375,6 +387,14 @@ int main(int argc, char **argv) {
             eng.reset_state();
             pcm_buf.clear();
             has_leftover = false;
+            if (report_peak && in_excursion) {
+                std::fprintf(stderr, "[MWW] PEAK=%.3f cutoff=%.2f t=%.2fs (audio stopped)\n",
+                             excursion_peak, cutoff,
+                             static_cast<double>(total_samples) / AUDIO_SAMPLE_FREQUENCY);
+                std::fflush(stderr);
+                in_excursion = false;
+                excursion_peak = 0.0f;
+            }
             if (debug) {
                 std::fprintf(stderr, "[MWW] pause gap=%lldms -> state reset\n",
                              static_cast<long long>(now_ms - last_read_ms));
@@ -435,6 +455,26 @@ int main(int argc, char **argv) {
             if (prob > max_prob_seen) {
                 max_prob_seen = prob;
             }
+            if (report_peak && prob >= 0.0f) {
+                // One line per utterance: the peak of the same sliding-window
+                // mean that the cutoff is compared against, so the numbers are
+                // directly comparable to KWS_CUTOFF. Frames where the engine was
+                // not invoked report a negative probability and are skipped, so
+                // they cannot split one utterance into several excursions.
+                if (prob >= report_floor) {
+                    in_excursion = true;
+                    if (prob > excursion_peak) {
+                        excursion_peak = prob;
+                    }
+                } else if (in_excursion) {
+                    std::fprintf(stderr, "[MWW] PEAK=%.3f cutoff=%.2f t=%.2fs\n",
+                                 excursion_peak, cutoff,
+                                 static_cast<double>(total_samples) / AUDIO_SAMPLE_FREQUENCY);
+                    std::fflush(stderr);
+                    in_excursion = false;
+                    excursion_peak = 0.0f;
+                }
+            }
             if (debug >= 2 && prob >= 0.05f) {
                 std::fprintf(stderr, "[MWW] t=%.2fs prob=%.3f inv=%.0fus\n",
                              static_cast<double>(total_samples) / AUDIO_SAMPLE_FREQUENCY,
@@ -467,6 +507,12 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (report_peak && in_excursion) {
+        std::fprintf(stderr, "[MWW] PEAK=%.3f cutoff=%.2f t=%.2fs (eof)\n",
+                     excursion_peak, cutoff,
+                     static_cast<double>(total_samples) / AUDIO_SAMPLE_FREQUENCY);
+        std::fflush(stderr);
+    }
     if (debug) {
         std::fprintf(stderr, "[MWW] EOF after %.2fs, max_prob=%.3f, invokes=%llu, avg_inv=%.1fus\n",
                      static_cast<double>(total_samples) / AUDIO_SAMPLE_FREQUENCY,

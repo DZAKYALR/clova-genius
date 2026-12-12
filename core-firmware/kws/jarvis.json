@@ -9,11 +9,11 @@
   ],
   "version": 2,
   "micro": {
-    "probability_cutoff": 0.97,
+    "probability_cutoff": 0.9,
     "feature_step_size": 10,
     "sliding_window_size": 5,
     "tensor_arena_size": 22860,
     "minimum_esphome_version": "2024.7.0"
   },
-  "note": "Upstream microWakeWord v2 \"hey_jarvis\" model (esphome/micro-wake-word-models models/v2/hey_jarvis.tflite), renamed to jarvis.tflite for the Clova preset named \"Jarvis\"."
+  "note": "Upstream microWakeWord v2 \"hey_jarvis\" model (esphome/micro-wake-word-models models/v2/hey_jarvis.tflite), renamed to jarvis.tflite for the Clova preset named \"Jarvis\". The cutoff is 0.90 instead of the upstream 0.97: measured on the real engine at gain 1.5, \"Hey Jarvis\" peaks at 0.986-0.995 while every negative sample (Alexa, Hey Mycroft, Okay Nabu, Indonesian prompts, music, speech) stays at or below 0.038. At 0.97 the positive margin was only 0.016, which is why the preset barely triggered. 0.90 gives Jarvis the same margin the Alexa preset has, and that preset is known stable on this device."
 }

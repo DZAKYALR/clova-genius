@@ -649,6 +649,8 @@ func TestPortalSavesServerWithoutTouchingWiFi(t *testing.T) {
 		reply := portalReply{}
 		if !request.ServerOnly {
 			reply.Error = "not a server change"
+		} else {
+			reply.Server = request.Server
 		}
 		_ = json.NewEncoder(replyWrite).Encode(reply)
 	}()
@@ -827,6 +829,8 @@ func TestPortalSavesWakeWordWithoutTouchingWiFi(t *testing.T) {
 		reply := portalReply{}
 		if !request.WakeOnly {
 			reply.Error = "not a wake word change"
+		} else {
+			reply.WakeWord = request.WakeWord
 		}
 		_ = json.NewEncoder(replyWrite).Encode(reply)
 	}()
@@ -873,6 +877,62 @@ func TestPortalSavesWakeWordWithoutTouchingWiFi(t *testing.T) {
 	}
 	if !strings.Contains(body, `action="/save"`) {
 		t.Fatal("Wi-Fi form disappeared after a wake word change")
+	}
+}
+
+// A save that never reached the flash must never be reported as a success. The
+// manager answers with the value it read back from the file, so a mismatch —
+// the exact failure that left "Hey Jarvis" doing nothing while the portal said
+// the change was saved — becomes a visible error instead of a green notice.
+func TestPortalRefusesUnconfirmedWakeWord(t *testing.T) {
+	const nonce = "wake-nonce"
+	replyRead, replyWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer replyWrite.Close()
+	p := &portal{
+		nonce: nonce, wake: "", reply: bufio.NewReader(replyRead),
+		submit: func(credentials) error {
+			// Claim success but report the old value: nothing was written.
+			return json.NewEncoder(replyWrite).Encode(portalReply{WakeWord: ""})
+		},
+	}
+	form := url.Values{"wakeword": {"jarvis"}, "nonce": {nonce}}
+	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-wakeword", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40008"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("unconfirmed wake word save must fail, got %d %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "tidak tersimpan di perangkat") {
+		t.Fatalf("the error must say the setting did not reach the device: %s", w.Body.String())
+	}
+	if p.wake != "" {
+		t.Fatalf("the portal adopted an unconfirmed wake word: %q", p.wake)
+	}
+}
+
+// A manager that never answers must not be read as a success either.
+func TestPortalRefusesWakeWordWhenManagerIsSilent(t *testing.T) {
+	const nonce = "wake-nonce"
+	p := &portal{
+		nonce: nonce, wake: "",
+		submit: func(credentials) error { return nil },
+	}
+	form := url.Values{"wakeword": {"jarvis"}, "nonce": {nonce}}
+	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-wakeword", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40009"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("a silent manager must not be treated as success, got %d %s", w.Code, w.Body.String())
+	}
+	if p.wake != "" {
+		t.Fatalf("the portal adopted an unconfirmed wake word: %q", p.wake)
 	}
 }
 

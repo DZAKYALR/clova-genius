@@ -43,10 +43,14 @@ type portalInit struct {
 	WakeWord string        `json:"wake_word"`
 }
 
-// portalReply is written back to the portal process once a server-only change
-// has been persisted. An empty Error means success.
+// portalReply is written back to the portal process once a server-only or
+// wake-word change has been persisted. An empty Error means success; Server and
+// WakeWord carry the value the manager read back from disk, so the portal can
+// never report success for a setting that did not actually reach the flash.
 type portalReply struct {
-	Error string `json:"error,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Server   string `json:"server,omitempty"`
+	WakeWord string `json:"wake_word,omitempty"`
 }
 
 func (c credentials) valid() bool {
@@ -284,8 +288,19 @@ func (p *portal) saveServer(w http.ResponseWriter, raw string) {
 		http.Error(w, "Portal tidak siap.", http.StatusInternalServerError)
 		return
 	}
-	if failure := p.awaitReply(); failure != "" {
-		http.Error(w, "Server OTA gagal disimpan: "+failure+".", http.StatusInternalServerError)
+	reply, ok := p.awaitReply()
+	if !ok {
+		http.Error(w, "Server OTA tidak dapat dikonfirmasi.", http.StatusInternalServerError)
+		return
+	}
+	if reply.Error != "" {
+		http.Error(w, "Server OTA gagal disimpan: "+reply.Error+".", http.StatusInternalServerError)
+		return
+	}
+	// The manager reports what it read back from the file, so a save that never
+	// reached the flash is reported as a failure instead of a green notice.
+	if reply.Server != requested {
+		http.Error(w, "Server OTA tidak tersimpan di perangkat.", http.StatusInternalServerError)
 		return
 	}
 	p.server = requested
@@ -312,8 +327,19 @@ func (p *portal) saveWakeWord(w http.ResponseWriter, raw string) {
 		http.Error(w, "Portal tidak siap.", http.StatusInternalServerError)
 		return
 	}
-	if failure := p.awaitReply(); failure != "" {
-		http.Error(w, "Kata pemicu gagal disimpan: "+failure+".", http.StatusInternalServerError)
+	reply, ok := p.awaitReply()
+	if !ok {
+		http.Error(w, "Kata pemicu tidak dapat dikonfirmasi.", http.StatusInternalServerError)
+		return
+	}
+	if reply.Error != "" {
+		http.Error(w, "Kata pemicu gagal disimpan: "+reply.Error+".", http.StatusInternalServerError)
+		return
+	}
+	// The manager reports the value it read back from the file, so the portal
+	// never claims a model is active when the setting did not reach the flash.
+	if reply.WakeWord != requested {
+		http.Error(w, "Kata pemicu tidak tersimpan di perangkat.", http.StatusInternalServerError)
 		return
 	}
 	p.wake = requested
@@ -321,20 +347,20 @@ func (p *portal) saveWakeWord(w http.ResponseWriter, raw string) {
 }
 
 // awaitReply blocks until the manager has persisted a server-only or wake-word
-// change.
-func (p *portal) awaitReply() string {
+// change. The boolean reports whether the manager answered at all.
+func (p *portal) awaitReply() (portalReply, bool) {
 	if p.reply == nil {
-		return ""
+		return portalReply{}, false
 	}
 	line, err := p.reply.ReadString('\n')
 	if err != nil && line == "" {
-		return "portal terputus"
+		return portalReply{}, false
 	}
 	var reply portalReply
 	if json.Unmarshal([]byte(line), &reply) != nil {
-		return "portal terputus"
+		return portalReply{}, false
 	}
-	return reply.Error
+	return reply, true
 }
 
 func (p *portal) render(w http.ResponseWriter, message string) {

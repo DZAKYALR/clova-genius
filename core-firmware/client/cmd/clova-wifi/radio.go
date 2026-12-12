@@ -720,6 +720,7 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 			return input, nil
 		}
 		failure := ""
+		var stored portalReply
 		switch {
 		case input.ServerOnly:
 			if err := writeServerConfig(input.Server); err != nil {
@@ -730,6 +731,9 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 				// code from the previous server is stale. The device identity in
 				// /etc/xiaozhi is deliberately left untouched.
 				_ = os.Remove("/tmp/xiaozhi-activation.json")
+				// Report the value that is actually on disk now: the portal uses
+				// it to prove the change reached the flash.
+				stored.Server = readServerConfig()
 				if input.Server == "" {
 					log.Print("Provisioning: OTA server reset to the built-in default")
 				} else {
@@ -740,13 +744,18 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 			if err := writeWakeWordConfig(input.WakeWord); err != nil {
 				log.Println("Provisioning: wake word rejected:", err)
 				failure = err.Error()
-			} else if input.WakeWord == "" {
-				log.Print("Provisioning: wake word reset to the default (alexa)")
 			} else {
-				log.Print("Provisioning: wake word set to ", input.WakeWord)
+				stored.WakeWord = readWakeWordConfig()
+				if input.WakeWord == "" {
+					log.Print("Provisioning: wake word reset to the default (alexa)")
+				} else {
+					log.Print("Provisioning: wake word set to ", input.WakeWord)
+				}
+				log.Printf("Provisioning: stored wake word reads back as %q", stored.WakeWord)
 			}
 		}
-		if err := json.NewEncoder(replyWrite).Encode(portalReply{Error: failure}); err != nil {
+		stored.Error = failure
+		if err := json.NewEncoder(replyWrite).Encode(stored); err != nil {
 			return credentials{}, errors.New("portal request channel closed")
 		}
 	}

@@ -124,7 +124,8 @@ func writeServerConfigAt(path, raw string) error {
 }
 
 func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
-	temp, err := os.CreateTemp(filepath.Dir(path), ".server-*.tmp")
+	dir := filepath.Dir(path)
+	temp, err := os.CreateTemp(dir, ".server-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -145,5 +146,17 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := temp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(name, path)
+	if err := os.Rename(name, path); err != nil {
+		return err
+	}
+	// The rename only reaches the flash once the directory entry is synced.
+	// Without this a power cut right after saving can bring the device back
+	// without the setting it just confirmed to the user. Errors are ignored:
+	// not every filesystem supports fsync on a directory, and the caller
+	// verifies the stored value by reading it back anyway.
+	if handle, err := os.Open(dir); err == nil {
+		_ = handle.Sync()
+		_ = handle.Close()
+	}
+	return nil
 }
