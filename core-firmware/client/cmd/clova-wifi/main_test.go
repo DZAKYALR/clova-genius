@@ -356,3 +356,36 @@ func TestParseScanSortsBySignal(t *testing.T) {
 		t.Fatalf("security labels wrong: %v", aps)
 	}
 }
+
+// TestParseScanFromDevice replays a wpa_cli scan_results dump captured on
+// Clova #1 (SSIDs replaced) so the parser keeps working against real vendor
+// output: duplicate SSIDs collapse, the hidden entry is dropped, and the list
+// is ordered strongest signal first.
+func TestParseScanFromDevice(t *testing.T) {
+	raw, err := os.ReadFile("testdata/scan-results.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []accessPoint{
+		{Name: "Rumah-Ku", DBM: "-51", Mode: "WPA2"},
+		{Name: "Wifi-Tetangga ", DBM: "-69", Mode: "WPA2"},
+		{Name: "Warkop", DBM: "-71", Mode: "WPA2"},
+		{Name: "Rumah-Ku-5G", DBM: "-74", Mode: "WPA2"},
+		{Name: "Kantor", DBM: "-82", Mode: "WPA2"},
+		{Name: "Apartemen", DBM: "-83", Mode: "WPA2"},
+		{Name: "Tersembunyi-5G", DBM: "-85", Mode: "WPA2"},
+		{Name: "Kos", DBM: "-86", Mode: "WPA2"},
+	}
+	aps := parseScan(raw)
+	if len(aps) != len(want) {
+		t.Fatalf("got %d access points, want %d: %v", len(aps), len(want), aps)
+	}
+	for i := range want {
+		if aps[i] != want[i] {
+			t.Fatalf("entry %d = %v, want %v", i, aps[i], want[i])
+		}
+		if i > 0 && signalDBM(aps[i-1].DBM) < signalDBM(aps[i].DBM) {
+			t.Fatalf("scan results are not strongest-first at %d: %v", i, aps)
+		}
+	}
+}

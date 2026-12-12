@@ -491,9 +491,14 @@ func (r *radio) voice(ctx context.Context, clips ...string) {
 	for _, clip := range clips {
 		paths = append(paths, filepath.Join(voiceDir(), clip+".wav"))
 	}
-	ledCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	voiceCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	_ = r.command(ledCtx, "aplay", append([]string{"-q", "-D", "plughw:0,0", "--"}, paths...)...).Run()
+	cmd := r.command(voiceCtx, "aplay", append([]string{"-q", "-D", "plughw:0,0", "--"}, paths...)...)
+	var diagnostic bytes.Buffer
+	cmd.Stderr = &limitedDiagnostic{buffer: &diagnostic}
+	if err := cmd.Run(); err != nil && ctx.Err() == nil {
+		log.Printf("Provisioning: audio prompt failed (%v): %s", err, strings.TrimSpace(diagnostic.String()))
+	}
 }
 
 func blueBlink(ctx context.Context) func() {

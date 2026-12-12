@@ -22,23 +22,66 @@ const savedPath = "/etc/xiaozhi/wifi-profiles.json"
 const sessionDuration = 5 * time.Minute
 
 func muteEvents(ctx context.Context, trigger chan<- struct{}) {
+	active := map[string]context.CancelFunc{}
+	defer func() {
+		for _, cancel := range active {
+			cancel()
+		}
+	}()
 	for ctx.Err() == nil {
+		seen := map[string]bool{}
 		paths, _ := filepath.Glob("/sys/class/input/event*/device/name")
 		for _, path := range paths {
 			name, _ := os.ReadFile(path)
 			switch strings.TrimSpace(string(name)) {
 			case "adc_keypad", "adc_keys":
 				event := filepath.Base(filepath.Dir(filepath.Dir(path)))
-				if input, err := os.Open(filepath.Join("/dev/input", event)); err == nil {
-					cancelRead := context.AfterFunc(ctx, func() { _ = input.Close() })
-					readMute(input, trigger, mutegesture.Hold)
-					cancelRead()
-					_ = input.Close()
+				device := filepath.Join("/dev/input", event)
+				seen[device] = true
+				if _, running := active[device]; running {
+					continue
 				}
+				deviceCtx, cancel := context.WithCancel(ctx)
+				active[device] = cancel
+				go func() {
+					defer cancel()
+					readDevice(deviceCtx, device, trigger)
+				}()
+			}
+		}
+		for device, cancel := range active {
+			if !seen[device] {
+				cancel()
+				delete(active, device)
 			}
 		}
 		select {
 		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// readDevice keeps a reader attached to one keypad node, reopening it if the
+// driver re-registers the device.
+func readDevice(ctx context.Context, device string, trigger chan<- struct{}) {
+	for ctx.Err() == nil {
+		input, err := os.Open(device)
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Second):
+			}
+			continue
+		}
+		cancelRead := context.AfterFunc(ctx, func() { _ = input.Close() })
+		readMute(input, trigger, mutegesture.Hold)
+		cancelRead()
+		_ = input.Close()
+		select {
+		case <-ctx.Done():
+			return
 		case <-time.After(time.Second):
 		}
 	}
