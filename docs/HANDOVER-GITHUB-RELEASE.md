@@ -35,6 +35,13 @@ dengan mengubah firmware — firmware v1.1 **beku**.
 **Hanya dua aset** yang diunggah — sama seperti rilis v1.0. Isi zip (installer,
 firmware, driver, dokumen, lisensi) tidak diunggah terpisah.
 
+> **Catatan kecil:** salinan paket di PC pengujian
+> (`D:\ESP-PROJECTS\Clova-Speaker\Clova-Xiaozhi-v1.1-Windows-x64\`) perlu
+> menyegarkan dua berkas teks — `RELEASE-NOTES-v1.1.md` dan `README-WINDOWS.txt` —
+> karena keduanya diperbarui setelah salinan itu dibuat (status pengujian fisik
+> ditambahkan). **Installer-nya tidak berubah** (`464a8a5a…`), jadi tidak ada
+> pembangunan ulang yang diperlukan.
+
 Isi zip:
 
 ```
