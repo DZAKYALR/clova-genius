@@ -2,6 +2,8 @@
 
 Firmware **Clova Xiaozhi Edition v1.0** dan **Native Windows 10/11 64-bit GUI Installer** untuk speaker pintar **LINE Clova ON+** (Amlogic A113X `axg_s420_v03`), dirancang untuk pengguna umum dengan backend default **Xiaozhi / Tenclass (`https://xiaozhi.me`)**.
 
+[Lihat foto dan spesifikasi speaker CLOVA ON+ (NL-S300KRL) di LG U+](https://www.lguplus.com/smart-home/device/IOT1000114)
+
 ![Tampilan Clova Xiaozhi Installer v1.0 di Windows](docs/images/windows-installer-v1.0.png)
 
 ## Unduh Installer Windows v1.0
