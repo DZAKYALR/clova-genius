@@ -70,3 +70,16 @@ Satu pemilik state AP/STA mengelola PID daemon dan proses DHCP agar tidak bentro
 - **Regresi aplikasi.** Verifikasi file dan nilai selain profil Wi-Fi tetap sama tanpa membaca nilainya ke log. Sesudah pergantian jaringan, cek koneksi OTA, jalur MCP Genius yang sudah digunakan perangkat, wake word yang dipilih, PDM, speaker, input tombol, dan Bluetooth.
 
 Audit ini tidak memakai unit harian. Pemetaan tombol khusus Wi-Fi dan kemampuan AP/scan pada kombinasi kernel, driver, dan board target masih menjadi syarat sebelum uji fisik. Perubahan antarmuka atau routing hanya dilakukan pada tahap lab dengan konfirmasi sesuai AGENTS.md.
+
+## Hasil uji fisik pertama (2026-12-12) dan perbaikannya
+
+Uji fisik pertama memakai HP Android. Empat temuan, semuanya sudah diperbaiki dan dibuktikan ulang di perangkat.
+
+1. **Portal menolak HP.** POST dari WebView captive portal Android memakai `Origin: null` dan `Sec-Fetch-Site: cross-site`. Keduanya dulu ditolak sehingga tidak ada HP yang bisa menyimpan jaringan dan perangkat tidak pernah mencoba kredensialnya. Sekarang hanya origin asing eksplisit yang ditolak; nonce sekali pakai tetap menjadi proteksi CSRF. Diuji lewat HTTP nyata di perangkat: biner lama membalas 403, biner baru 200 lalu menyerahkan kredensial.
+2. **Daftar jaringan tidak bisa diketuk.** Daftar berupa teks di dalam `<details>` plus `<datalist>` yang tidak dimunculkan WebView Android, jadi SSID harus diketik manual. Sekarang setiap jaringan adalah tombol yang mengisi kolom SSID, mencentang "jaringan terbuka" bila perlu, dan memindahkan fokus ke kolom sandi. Skrip halaman memakai CSP `script-src 'nonce-…'`, bukan `unsafe-inline`.
+3. **Suara panduan seperti chipmunk.** WAV panduan 16 kHz mono. `plughw:0,0` tidak melakukan resample, sehingga panduan 8,64 detik selesai dalam 5,25 detik. Semua panduan dikodekan ulang ke **48 kHz stereo S16_LE** — format yang sama dengan chime startup dan notifikasi Bluetooth — dengan durasi tetap, dan diputar memakai argumen `aplay` milik klien. `clova-wifi check` sekarang menolak format lain.
+4. **Kandidat ditolak terlalu cepat.** Blok supplicant yang dihasilkan memaksa `proto=RSN`/`pairwise=CCMP`, yang hanya mempersempit jaringan yang bisa disambung. Sekarang blok tersebut sama persis dengan profil vendor yang sudah terbukti (`key_mgmt=WPA-PSK`). Kegagalan kandidat kini mencatat `station test failed (wpa_state=…)` beserta alasan dari supplicant, bukan diam-diam membuka AP lagi.
+
+Selain itu, `S99xiaozhi stop` tidak menunggu supervisor lama, yang masih memegang pengelola Wi-Fi-nya sendiri selama sekitar 17 detik; AP pengaturan bisa dibongkar di tengah sesi. Sekarang `stop` menunggu (maksimal 25 detik), mematikan sisa proses, membersihkan aturan firewall provisioning, dan `cleanup_children` tidak lagi cocok dengan hostapd/dnsmasq.
+
+Pelajaran untuk tahap berikutnya: uji portal wajib memakai HP nyata sejak awal, dan setiap aset audio harus diverifikasi terhadap format yang benar-benar diputar perangkat, bukan hanya format yang dianggap benar.
