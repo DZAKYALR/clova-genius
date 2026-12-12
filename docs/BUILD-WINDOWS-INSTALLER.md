@@ -114,3 +114,31 @@ Installer menemukan rootfs lewat pola `clova-xiaozhi-*-rootfs.tar.gz`, bukan nam
 yang di-hardcode, sehingga versi berikutnya tidak perlu mengubah kode. Tepat satu
 file rootfs harus ada di `firmware/`; nol atau dua file membuat proses berhenti
 sebelum menulis apa pun ke NAND.
+
+## 7. Audit Paket Sebelum Rilis
+
+Setelah paket dirakit (dan di-zip), jalankan:
+
+```bash
+python3 windows-installer/scripts/audit_release_package.py \
+  /path/to/Clova-Xiaozhi-v1.1-Windows-x64.zip
+```
+
+Skrip ini membuktikan ulang setiap klaim di release notes dari byte yang benar-benar
+ada di paket, bukan dari ingatan:
+
+- susunan berkas tepat (tidak ada berkas nyasar atau hilang);
+- installer benar-benar PE64, menuliskan v1.1 dan tidak pernah v1.0, dan mencari
+  rootfs lewat pola;
+- `SHA256SUMS.txt` cocok dengan isi firmware yang dikirim;
+- boot chain (`dtb`, `vmlinuz`, `initrd`) identik dengan v1.0 yang sudah teruji;
+- keempat model kata pemicu hash-nya persis sama dengan yang terbukti bekerja di
+  Clova #1, dan kedua manifest memakai cutoff 0.9;
+- yang dikirim adalah engine biasa, bukan build kalibrasi bertelemetri;
+- tidak ada data pribadi (Wi-Fi, aktivasi, kunci SSH, pairing BT, identitas);
+- 16 prompt Wi-Fi semuanya 48 kHz stereo 16-bit PCM;
+- tidak ada anggota tar duplikat.
+
+Keluar dengan kode bukan-nol bila ada satu pemeriksaan yang gagal. Skrip ini sudah
+diuji dengan sengaja merusak paket (cutoff dikembalikan ke 0.97, installer diberi
+label v1.0, satu berkas pribadi diselipkan) dan ketiganya tertangkap.

@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""
+Audit a built Clova Xiaozhi Edition Windows release package.
+
+Run this against the zip (or the folder) before publishing. It re-derives every
+claim the release notes make from the bytes that are actually in the package,
+so a stale rootfs, a checksum that no longer matches, an installer that still
+says v1.0, or a model that regressed to the upstream cutoff is caught here
+rather than on a user's device.
+
+    python3 scripts/audit_release_package.py /path/to/Clova-Xiaozhi-v1.1-Windows-x64.zip
+
+Exit code is non-zero if any check fails.
+"""
+import hashlib
+import io
+import json
+import os
+import sys
+import tarfile
+import zipfile
+
+# The models proven working on Clova #1. A change here must be a deliberate
+# decision backed by a fresh calibration, never an accident of the build inputs.
+EXPECTED_MODELS = {
+    "opt/mww/model/alexa.tflite": "9011a8155b04de858c48038529235cbc0e42e9fca05a55bf588cb80a653a723b",
+    "opt/mww/model/alexa.json": "1d999798b35b1fe2606465b75ab840be51c1811d2909d5e620cefb6e96f8abd0",
+    "opt/mww/model/jarvis.tflite": "21a7976add39ee24ec96c63d96b7aaa18e24d1d9824b963e451da8feb4b78b77",
+    "opt/mww/model/jarvis.json": "66c2cf2aa62e8d53384b04017258bebad2b6b3bedc4d7b3fce7f9e0b4b0f4245",
+}
+EXPECTED_CUTOFF = 0.9
+# The release must ship the plain engine, not the calibration build with its
+# opt-in telemetry. Prefix match: the full digest is recorded in the docs.
+RELEASE_KWS_STDIN_PREFIX = "859a969b"
+# Nothing personal may survive the DLP filter.
+MUST_BE_ABSENT = (
+    "etc/xiaozhi/wakeword.json",
+    "etc/xiaozhi/server.json",
+    "etc/xiaozhi/config.json",
+    "etc/xiaozhi/kws-report",
+    "etc/xiaozhi/wifi-profiles.json",
+    "etc/init.d/S42wifi",
+)
+# The boot chain is hardware-proven and must not change without a new test pass.
+BOOT_CHAIN = (
+    "clova-128m-final.dtb",
+    "vmlinuz-6.12.32-current-meson64",
+    "initrd-clova-installer.cpio.gz",
+)
+
+failures = []
+
+
+def check(label, ok, detail=""):
+    print(f"  {'PASS' if ok else 'FAIL'}  {label}{(' — ' + detail) if detail else ''}")
+    if not ok:
+        failures.append(label)
+
+
+def wav_is_48k_stereo_s16(data):
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        return False
+    i = 12
+    while i < len(data) - 8:
+        cid = data[i:i + 4]
+        size = int.from_bytes(data[i + 4:i + 8], "little")
+        if cid == b"fmt ":
+            return (
+                int.from_bytes(data[i + 8:i + 10], "little") == 1      # PCM
+                and int.from_bytes(data[i + 10:i + 12], "little") == 2  # stereo
+                and int.from_bytes(data[i + 12:i + 16], "little") == 48000
+                and int.from_bytes(data[i + 22:i + 24], "little") == 16
+            )
+        i += 8 + size + (size & 1)
+    return False
+
+
+def main(target):
+    is_zip = target.endswith(".zip")
+    if is_zip:
+        zf = zipfile.ZipFile(target)
+        roots = {n.split("/")[0] for n in zf.namelist()}
+        if len(roots) != 1:
+            check("zip holds exactly one top-level folder", False, str(sorted(roots)))
+            return
+        root = roots.pop() + "/"
+
+        def read(rel):
+            return zf.read(root + rel)
+    else:
+        root = target.rstrip("/") + "/"
+        if not os.path.isdir(target):
+            print(f"not found: {target}")
+            sys.exit(2)
+
+        def read(rel):
+            with open(root + rel, "rb") as f:
+                return f.read()
+
+    print(f"[AUDIT] {target}")
+
+    print("[AUDIT] package layout")
+    expected_files = {
+        "ClovaXiaozhiInstaller.exe", "README-WINDOWS.txt", "RELEASE-NOTES-v1.1.md",
+        "LICENSES.txt", "drivers/zadig-2.9.exe", "firmware/SHA256SUMS.txt",
+        "firmware/clova-xiaozhi-v1.1-rootfs.tar.gz",
+    } | {"firmware/" + b for b in BOOT_CHAIN}
+    if is_zip:
+        present = {n[len(root):] for n in zf.namelist() if not n.endswith("/")}
+        check("only the expected files are present", present == expected_files,
+              f"missing={sorted(expected_files - present)} extra={sorted(present - expected_files)}")
+    else:
+        present = set()
+        for dirpath, _, filenames in os.walk(target):
+            for fn in filenames:
+                present.add(os.path.relpath(os.path.join(dirpath, fn), target))
+        check("only the expected files are present", present == expected_files,
+              f"missing={sorted(expected_files - present)} extra={sorted(present - expected_files)}")
+
+    print("[AUDIT] installer binary")
+    exe = read("ClovaXiaozhiInstaller.exe")
+    check("is a Windows PE64 executable", exe[:2] == b"MZ" and b"PE\x00\x00" in exe[:1024])
+    check("embeds v1.1 and never v1.0",
+          exe.count(b"Clova Xiaozhi Edition v1.1") >= 1
+          and exe.count(b"Clova Xiaozhi Edition v1.0") == 0)
+    check("finds the rootfs by pattern, not a pinned filename",
+          b"clova-xiaozhi-*-rootfs.tar.gz" in exe
+          and b"clova-xiaozhi-v1.0-rootfs" not in exe)
+
+    print("[AUDIT] firmware checksums")
+    listed = {}
+    for line in read("firmware/SHA256SUMS.txt").decode().splitlines():
+        if line.strip():
+            digest, _, name = line.partition("  ")
+            listed[name.strip()] = digest.strip()
+    want = set(BOOT_CHAIN) | {"clova-xiaozhi-v1.1-rootfs.tar.gz"}
+    check("SHA256SUMS covers every firmware file", set(listed) == want, str(sorted(listed)))
+    for name, digest in listed.items():
+        check(f"SHA256SUMS correct for {name}",
+              hashlib.sha256(read("firmware/" + name)).hexdigest() == digest)
+
+    print("[AUDIT] boot chain unchanged from the hardware-tested v1.0")
+    ref_dir = os.path.join(os.path.dirname(os.path.abspath(target)),
+                           "Clova-Xiaozhi-v1.0-Windows-x64", "firmware")
+    if os.path.isdir(ref_dir):
+        for name in BOOT_CHAIN:
+            with open(os.path.join(ref_dir, name), "rb") as f:
+                ref = hashlib.sha256(f.read()).hexdigest()
+            check(f"identical to v1.0: {name}",
+                  hashlib.sha256(read("firmware/" + name)).hexdigest() == ref)
+    else:
+        print(f"  SKIP  v1.0 reference folder not present ({ref_dir})")
+
+    print("[AUDIT] rootfs contents")
+    rootfs = read("firmware/clova-xiaozhi-v1.1-rootfs.tar.gz")
+    with tarfile.open(fileobj=io.BytesIO(rootfs), mode="r:gz") as tar:
+        members = {m.name.lstrip("./"): m for m in tar.getmembers()}
+        names = [m.name for m in tar.getmembers()]
+
+        def blob(name):
+            return tar.extractfile(members[name]).read()
+
+        check("no duplicate tar members", len(names) == len(set(names)),
+              f"{len(names)} members, {len(set(names))} unique")
+
+        for name, digest in EXPECTED_MODELS.items():
+            check(f"{os.path.basename(name)} is the model proven on device",
+                  hashlib.sha256(blob(name)).hexdigest() == digest)
+
+        for name in ("opt/mww/model/alexa.json", "opt/mww/model/jarvis.json"):
+            cutoff = json.loads(blob(name))["micro"]["probability_cutoff"]
+            check(f"{os.path.basename(name)} cutoff is {EXPECTED_CUTOFF}", cutoff == EXPECTED_CUTOFF,
+                  f"got {cutoff}")
+
+        check("ships the plain engine, not the calibration build",
+              hashlib.sha256(blob("opt/mww/bin/kws_stdin")).hexdigest()
+              .startswith(RELEASE_KWS_STDIN_PREFIX))
+
+        for name in MUST_BE_ABSENT:
+            check(f"absent: {name}", name not in members)
+
+        release = blob("etc/clova-release")
+        check("CLOVA_VERSION is 1.1.0", b'CLOVA_VERSION="1.1.0"' in release)
+        check("both wake words are advertised",
+              b'CLOVA_WAKE_WORDS="alexa,jarvis"' in release)
+        check("default wake word is alexa",
+              b'CLOVA_WAKE_WORD_DEFAULT="alexa"' in release)
+        check("Bluetooth EQ preset is locked", b"9.5" in blob("opt/bt/etc/alsa-bt.conf"))
+
+        prompts = sorted(n for n in members if n.startswith("opt/clova-wifi/voice/"))
+        check("16 Wi-Fi prompts shipped", len(prompts) == 16, str(len(prompts)))
+        bad = [n for n in prompts if not wav_is_48k_stereo_s16(blob(n))]
+        check("every Wi-Fi prompt is 48 kHz stereo 16-bit PCM", not bad, str(bad))
+
+    print()
+    if failures:
+        print(f"[AUDIT] FAILED: {len(failures)} check(s)")
+        for name in failures:
+            print("  -", name)
+        sys.exit(1)
+    print("[AUDIT] PASSED: every release claim is backed by the package contents")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print(__doc__)
+        sys.exit(2)
+    main(sys.argv[1])

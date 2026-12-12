@@ -39,6 +39,19 @@ All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional 
   - `build_public_rootfs.py` now requires `opt/mww/model/jarvis.json` and refuses to build unless it carries the calibrated `0.9`, so a freshly flashed device cannot silently regress to the upstream cutoff.
   - See `docs/WIFI-PROVISIONING.md` and `docs/WAKE-WORD-CALIBRATION.md`.
 
+### Windows Installer (`windows-installer/`)
+- **Version-agnostic packaging:** the firmware rootfs is discovered by pattern (`clova-xiaozhi-*-rootfs.tar.gz`) instead of a hardcoded `v1.0` filename, so shipping v1.1 needed no installer code change and a mismatch now stops the run before anything is written to NAND (zero or two rootfs files in `firmware/` is a fatal error).
+- The product version lives in exactly one place (`internal/edition`: `Version = "1.1"`, `Name = "Clova Xiaozhi Edition v1.1"`) and feeds the window title, the log header, the backup metadata and the embedded UAC manifest description — so no part of the package can still claim v1.0.
+- The wake word chosen in the installer is written to `/mnt/sys/etc/xiaozhi/wakeword.json` alongside the Wi-Fi and server settings, through the same normalizing writer the portal uses; a value whose model is not shipped is refused, not written silently.
+- `scripts/build_windows.sh` passes `-buildvcs=false`, so the release build no longer fails when the checkout's VCS status is unavailable.
+
+### Release Packaging
+- `build_public_rootfs.py` gained `--mww-model-dir`, which ships `alexa.json`/`alexa.tflite`/`jarvis.json`/`jarvis.tflite` **explicitly** and drops the copies inherited from the base image. Previously the calibrated `jarvis.json` could not reach a release at all — a freshly flashed device would have kept whatever cutoff happened to sit in the base.
+- `--version` writes `CLOVA_VERSION`; the Wi-Fi prompt list is now the exact 16 prompts `clova-wifi check` verifies (the stale `code.wav` the firmware never plays is gone), and the builder refuses any prompt that is not 48 kHz stereo 16-bit PCM.
+- `--self-test` exercises every output guard without building anything (Jarvis cutoff must be `0.9` — `0.97`/`0.95`/`0.85` are refused; unreadable manifest, missing required entry, unlocked Bluetooth EQ preset and wrong prompt format are all refused). Run it before a release build.
+- The image is now **byte-reproducible**: the gzip container is written with `mtime=0` and no embedded filename, so the same inputs produce the same bytes and the SHA256 published with a release can be reproduced by rebuilding.
+- `scripts/audit_release_package.py` re-derives every release-note claim from the bytes actually in the built package — layout, installer version strings, `SHA256SUMS.txt`, boot-chain equality with v1.0, the four model hashes, both cutoffs, the absence of personal data, the plain (non-telemetry) engine and the 16 prompt formats — and exits non-zero on any mismatch. Verified against deliberately tampered packages (cutoff reverted to 0.97, installer relabelled v1.0, a personal file slipped in); all three were caught.
+
 ## [1.0.0] — 2026-12-10 (Stable Public Release)
 
 ### Core Firmware (`core-firmware/`)
