@@ -134,14 +134,18 @@ ada di paket, bukan dari ingatan:
 - susunan berkas tepat (tidak ada berkas nyasar atau hilang);
 - installer benar-benar PE64, menuliskan v1.1 dan tidak pernah v1.0, mencari
   rootfs lewat pola, dan hash-nya persis build yang memisahkan sesi RAM sehat dari
-  temuan ECC NAND sekaligus menemukan laporan audit di dalam akar folder backup
-  (SHA256 `c7e6aa80d9acf02e60b5888dc3be5b79aa076bd33d4a88a8dbd1dd8ba71bd253`).
-  Tiga pemeriksaan berdiri sendiri: hash binary, string yang hanya ada di build
+  temuan ECC NAND, menemukan laporan audit di dalam akar folder backup, dan
+  membandingkan kerusakan tanpa ikut tersandung tata letak UBIFS
+  (SHA256 `1fac6e354c0b83fb52aa4107c8081d46554df06168fea22d23995d843f0d78d5`).
+  Empat pemeriksaan berdiri sendiri: hash binary, string yang hanya ada di build
   yang diperbaiki (`RAM/USB siap`, `Temuan ECC ini berasal dari isi NAND`, dan
-  tidak adanya `RAM Boot Only gagal`), dan petunjuk penyediaan pembanding ECC
-  (`Folder Backup / Restore`, `Backup Only`, `nand-audit.txt`) — sehingga installer
-  lama yang melaporkan sesi RAM sehat sebagai gagal, atau yang memblokir setiap
-  operasi tulis tanpa jalan keluar, tidak bisa terkirim lagi;
+  tidak adanya `RAM Boot Only gagal`), petunjuk penyediaan pembanding ECC
+  (`Folder Backup / Restore`, `Backup Only`, `nand-audit.txt`), dan penegasan
+  bahwa yang dibandingkan hanya bukti kerusakan
+  (`Yang dibandingkan hanya bukti kerusakan blok`) — sehingga installer lama yang
+  melaporkan sesi RAM sehat sebagai gagal, yang memblokir setiap operasi tulis
+  tanpa jalan keluar, atau yang menolak backup sah hanya karena konfigurasi sudah
+  ditulis, tidak bisa terkirim lagi;
 - `SHA256SUMS.txt` cocok dengan isi firmware yang dikirim;
 - boot chain (`dtb`, `vmlinuz`, `initrd`) identik dengan v1.0 yang sudah teruji;
 - keempat model kata pemicu hash-nya persis sama dengan yang terbukti bekerja di
@@ -159,5 +163,6 @@ Keluar dengan kode bukan-nol bila ada satu pemeriksaan yang gagal. Skrip ini sud
 diuji dengan sengaja merusak paket (cutoff dikembalikan ke 0.97, installer diberi
 label v1.0, satu berkas pribadi diselipkan, manager Wi-Fi versi lama dipasang
 kembali, installer lama yang melaporkan sesi RAM sehat sebagai gagal dipasang
-kembali, dan installer yang memblokir setiap operasi tulis tanpa jalan keluar
-dipasang kembali) dan keenamnya tertangkap.
+kembali, installer yang memblokir setiap operasi tulis tanpa jalan keluar dipasang
+kembali, dan installer yang menolak backup sah setelah konfigurasi ditulis
+dipasang kembali) dan ketujuhnya tertangkap.

@@ -509,6 +509,10 @@ func (c *Client) TestRAMBootReadOnly(logFn LogFunc, historicalBackup ...string) 
 				matched, reason := c.proveHistoricalECC(folder, audit)
 				if matched != "" {
 					finding.Detail += " Pola ECC cocok dengan backup historis terverifikasi (" + matched + ")."
+					if logFn != nil {
+						logFn("[BACKUP-HISTORIS] Pola kerusakan identik dengan backup terverifikasi (" + matched +
+							") — kerusakan lama, bukan kerusakan baru.")
+					}
 				} else {
 					finding.ProofReason = reason
 					if logFn != nil {

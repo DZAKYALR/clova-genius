@@ -44,7 +44,7 @@ EXPECTED_CLIENT = "b4a6797bad1a627e29ed6ea84bc5b2ed920b89b1cc5b181e03cc660c96d4b
 # distinguishes the build that separates a healthy RAM session from a NAND ECC
 # finding, and that finds the audit report inside the backup root, from the ones
 # that reported "RAM Boot Only gagal" or blocked every write.
-EXPECTED_INSTALLER = "c7e6aa80d9acf02e60b5888dc3be5b79aa076bd33d4a88a8dbd1dd8ba71bd253"
+EXPECTED_INSTALLER = "1fac6e354c0b83fb52aa4107c8081d46554df06168fea22d23995d843f0d78d5"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",
@@ -149,6 +149,8 @@ def main(target):
     check("tells the operator how to supply an ECC baseline instead of dead-ending",
           b"Folder Backup / Restore" in exe and b"Backup Only" in exe
           and b"nand-audit.txt" in exe)
+    check("compares only damage evidence, so a configuration write cannot invalidate a backup",
+          b"Yang dibandingkan hanya bukti kerusakan blok" in exe)
 
     print("[AUDIT] firmware checksums")
     listed = {}

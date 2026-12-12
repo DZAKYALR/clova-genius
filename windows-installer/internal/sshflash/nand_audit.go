@@ -17,8 +17,15 @@ var (
 )
 
 type nandAudit struct {
-	goodHeaders    int
-	emptyHeaders   int
+	// goodHeaders and emptyHeaders describe where UBIFS currently keeps its data
+	// on mtd1 (blocks carrying a valid `UBI#` header, blocks that are erased).
+	// They are volatile: any write to /mnt/sys moves them, so they are reported
+	// but never used to identify damage. See damageDifference.
+	goodHeaders  int
+	emptyHeaders int
+	// eccBlocks and errorLocations are the damage fingerprint: how many blocks
+	// have an EC header that fails ECC, and exactly which ones, including how
+	// many ECC failures each produced.
 	eccBlocks      int
 	failedDelta    int
 	errorLocations []string
@@ -60,7 +67,10 @@ func (e *NANDAuditError) Guidance() string {
 		"itu merekam pola ECC mtd1 saat ini, sehingga temuan yang sama dapat dibuktikan sebagai kerusakan lama " +
 		"dan bukan kerusakan baru.\n\n")
 	b.WriteString("Proteksi ECC ini tidak dapat dilewati: temuan yang baru atau yang belum terbukti tetap memblokir " +
-		"penulisan ke NAND, dan bootloader serta mtd0/mtd2/mtd3 tetap tidak pernah disentuh.")
+		"penulisan ke NAND, dan bootloader serta mtd0/mtd2/mtd3 tetap tidak pernah disentuh.\n")
+	b.WriteString("Yang dibandingkan hanya bukti kerusakan blok (blok mana yang gagal membaca header EC dan berapa " +
+		"kegagalannya). Tata letak UBIFS boleh berubah karena penyimpanan konfigurasi — itu normal dan tidak " +
+		"membatalkan backup.")
 	return b.String()
 }
 
@@ -93,9 +103,13 @@ func (a nandAudit) eccError() *NANDAuditError {
 	if a.eccBlocks == 0 && a.failedDelta == 0 {
 		return nil
 	}
-	return &NANDAuditError{Detail: fmt.Sprintf(
+	detail := fmt.Sprintf(
 		"Audit NAND mtd1 menemukan %d blok dengan error ECC pada header EC; penghitung kegagalan bertambah %d.",
-		a.eccBlocks, a.failedDelta)}
+		a.eccBlocks, a.failedDelta)
+	if len(a.errorLocations) != 0 {
+		detail += " Blok yang terdampak: " + strings.Join(a.errorLocations, ", ") + "."
+	}
+	return &NANDAuditError{Detail: detail}
 }
 
 func (c *Client) scanNANDReadOnly(logFn LogFunc) (nandAudit, error) {
@@ -172,9 +186,72 @@ func isRegularFile(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
+// damageDifference compares a historical audit against the live one and returns
+// a description of how the *damage* differs, or "" when both record the same
+// fault.
+//
+// Only the evidence of physical damage is compared: which blocks have an EC
+// header that fails ECC, and how many ECC failures they produce.
+//
+// The UBI/UBIFS allocation counters (`good_ec`, `empty_ec`, `good_vid`) are
+// deliberately NOT compared. They describe where the file system currently keeps
+// its data, not the health of the flash: writing anything to /mnt/sys — every
+// Configure Only and every Update Firmware run — erases and rewrites UBIFS erase
+// blocks on mtd1, so those counters legitimately move between the backup and the
+// next operation. Treating them as damage is what made a verified backup stop
+// matching the device the moment configuration was saved: the fault was
+// byte-for-byte the same block, only the file system had moved.
+//
+// A fault that is genuinely new or worse still shows up in the compared
+// evidence: a newly damaged block appears in the block set, and a block failing
+// harder changes its failure count. Both still block.
+func damageDifference(previous, current nandAudit) string {
+	previousLocations := append([]string(nil), previous.errorLocations...)
+	currentLocations := append([]string(nil), current.errorLocations...)
+	sort.Strings(previousLocations)
+	sort.Strings(currentLocations)
+
+	if previous.eccBlocks == current.eccBlocks && previous.failedDelta == current.failedDelta &&
+		slices.Equal(previousLocations, currentLocations) {
+		return ""
+	}
+
+	var reasons []string
+	if previous.eccBlocks != current.eccBlocks {
+		reasons = append(reasons, fmt.Sprintf("jumlah blok dengan error ECC berubah dari %d menjadi %d",
+			previous.eccBlocks, current.eccBlocks))
+	}
+	if added := onlyIn(currentLocations, previousLocations); len(added) != 0 {
+		reasons = append(reasons, "blok rusak yang belum tercatat di backup: "+strings.Join(added, ", "))
+	}
+	if gone := onlyIn(previousLocations, currentLocations); len(gone) != 0 {
+		reasons = append(reasons, "blok rusak yang tercatat di backup tetapi tidak lagi terdeteksi: "+
+			strings.Join(gone, ", "))
+	}
+	if previous.failedDelta != current.failedDelta {
+		reasons = append(reasons, fmt.Sprintf("penghitung kegagalan ECC berubah dari %d menjadi %d",
+			previous.failedDelta, current.failedDelta))
+	}
+	return strings.Join(reasons, "; ")
+}
+
+func onlyIn(a, b []string) []string {
+	var out []string
+	for _, item := range a {
+		if !slices.Contains(b, item) {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
 // proveHistoricalECC looks for a checksum-verified backup that already records
-// exactly the ECC pattern seen now. It returns the folder that matched, or the
+// the same damage as the live device. It returns the folder that matched, or the
 // reason nothing matched so the operator can be told what to do next.
+//
+// This is the single comparison used by every operation mode — the RAM boot
+// diagnostic and the write gate both call it — so the rule cannot drift apart
+// between Configure Only, Update Firmware, Fresh Install and Restore.
 func (c *Client) proveHistoricalECC(root string, current nandAudit) (string, string) {
 	if current.eccBlocks == 0 || len(current.errorLocations) != current.eccBlocks {
 		return "", "temuan ECC tidak menyertakan lokasi tiap blok, sehingga tidak dapat dibandingkan dengan backup"
@@ -186,40 +263,39 @@ func (c *Client) proveHistoricalECC(root string, current nandAudit) (string, str
 	}
 	var reasons []string
 	for _, candidate := range candidates {
-		same, err := c.backupRecordsSameFault(candidate, current)
+		same, difference, err := c.backupRecordsSameFault(candidate, current)
 		switch {
 		case err != nil:
 			reasons = append(reasons, fmt.Sprintf("backup %s tidak dapat diverifikasi: %v", candidate, err))
 		case same:
 			return candidate, ""
 		default:
-			reasons = append(reasons, fmt.Sprintf("pola ECC di %s berbeda dari kondisi perangkat sekarang", candidate))
+			reasons = append(reasons, fmt.Sprintf("kerusakan di backup %s berbeda dari perangkat sekarang: %s",
+				candidate, difference))
 		}
 	}
 	return "", strings.Join(reasons, "; ")
 }
 
-func (c *Client) backupRecordsSameFault(dir string, current nandAudit) (bool, error) {
+func (c *Client) backupRecordsSameFault(dir string, current nandAudit) (bool, string, error) {
 	report, err := os.ReadFile(filepath.Join(dir, auditReportName))
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	previous, err := readNANDAudit(string(report))
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	if previous.goodHeaders != current.goodHeaders || previous.emptyHeaders != current.emptyHeaders ||
-		previous.eccBlocks != current.eccBlocks || previous.failedDelta != current.failedDelta ||
-		!slices.Equal(previous.errorLocations, current.errorLocations) {
-		return false, nil
+	if difference := damageDifference(previous, current); difference != "" {
+		return false, difference, nil
 	}
 	verified, err := VerifySHA256SumsFile(dir, backupManifestName)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	expected, ok := verified["mtd0-ecc.bin"]
 	if !ok {
-		return false, fmt.Errorf("%s tidak memuat mtd0-ecc.bin", backupManifestName)
+		return false, "", fmt.Errorf("%s tidak memuat mtd0-ecc.bin", backupManifestName)
 	}
 
 	// Tie the backup to this device: the manifest pins the bootloader dump, so
@@ -227,20 +303,28 @@ func (c *Client) backupRecordsSameFault(dir string, current nandAudit) (bool, er
 	// comparison rather than hash a partial dump.
 	out, err := c.Run("set -e; set -o pipefail; /tmp/clova-nand-tool dump-ecc /dev/mtd0ro 2>/dev/null | sha256sum")
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	actual, _, _ := strings.Cut(strings.TrimSpace(out), " ")
-	return strings.EqualFold(actual, expected), nil
+	if !strings.EqualFold(actual, expected) {
+		return false, "backup itu milik perangkat lain (dump mtd0 di manifest tidak cocok dengan bootloader perangkat ini)", nil
+	}
+	return true, "", nil
 }
 
 // CheckNANDWriteHealth gates NAND-backed operations on the ECC audit.
 //
 // A clean scan clears the device for writing. A finding blocks the write unless
 // the selected folder holds a checksum-verified backup that already records the
-// same fault — in that case the write proceeds with a warning, because the
+// same damage — in that case the write proceeds with a warning, because the
 // damage predates this session and refusing forever would make a device with one
 // bad EC header permanently unserviceable. Anything that cannot be proven
 // historical, or that differs from the baseline, still blocks.
+//
+// "Same damage" is judged only on the evidence of physical damage — which blocks
+// fail their EC header read and how many ECC failures each produces — never on
+// the UBIFS allocation counters, which move on every configuration write. See
+// damageDifference.
 func (c *Client) CheckNANDWriteHealth(logFn LogFunc, historicalBackup ...string) error {
 	audit, err := c.scanNANDReadOnly(logFn)
 	if err != nil {
