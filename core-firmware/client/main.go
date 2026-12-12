@@ -2015,7 +2015,8 @@ func (a *ClovaApp) runMicLoop() error {
 			_ = kwsCmd.Wait()
 		}
 	}()
-	fmt.Println("[MIC] Mikrofon aktif (plughw:0,2 -> DC-blocker 2.5x -> pcm2opus + Alexa)")
+	fmt.Printf("[MIC] Mikrofon aktif (plughw:0,2 -> DC-blocker 2.5x -> pcm2opus + %s)\n",
+		strings.ToUpper(activeSpec.Name))
 
 	blocker := &DCBlocker{gain: a.micGain}
 	rawFrame := make([]byte, frameBytes)

@@ -51,6 +51,10 @@ dibuang, sehingga image selalu membawa manifest kata pemicu yang sudah
 dikalibrasi (`jarvis.json` → `probability_cutoff` 0.9). Tanpa ini, perangkat yang
 di-flash ulang akan memakai cutoff apa pun yang kebetulan ada di base.
 
+Rootfs v1.1 yang dirilis: 74 981 862 B, SHA256
+`f882beb529c15e9088c99d24931d42a3cf0b4eec1a0c816345c7725cc6a1354f`. Bandingkan
+selalu dengan nilai ini setelah membangun ulang.
+
 Untuk Wi-Fi provisioning, tambahkan `--wifi-bin`, `--wifi-firewall-bin`, dan
 `--wifi-voice-dir` (folder berisi 16 prompt `start`, `retry`, `testing`, `saved`,
 `timeout`, `cancel`, dan `0`–`9`, semuanya **48 kHz stereo S16_LE**).
@@ -135,10 +139,15 @@ ada di paket, bukan dari ingatan:
 - keempat model kata pemicu hash-nya persis sama dengan yang terbukti bekerja di
   Clova #1, dan kedua manifest memakai cutoff 0.9;
 - yang dikirim adalah engine biasa, bukan build kalibrasi bertelemetri;
+- **manager Wi-Fi** yang dikirim adalah build yang bisa menyimpan kata pemicu
+  bawaan (SHA256 `621996736161df6762690ece1b92fdfe3fd6ace93b482709df0c2edfa40660a9`,
+  binary yang berjalan di Clova #1), sehingga image lama yang menolak penyimpanan
+  Alexa tidak bisa terkirim lagi;
 - tidak ada data pribadi (Wi-Fi, aktivasi, kunci SSH, pairing BT, identitas);
 - 16 prompt Wi-Fi semuanya 48 kHz stereo 16-bit PCM;
 - tidak ada anggota tar duplikat.
 
 Keluar dengan kode bukan-nol bila ada satu pemeriksaan yang gagal. Skrip ini sudah
 diuji dengan sengaja merusak paket (cutoff dikembalikan ke 0.97, installer diberi
-label v1.0, satu berkas pribadi diselipkan) dan ketiganya tertangkap.
+label v1.0, satu berkas pribadi diselipkan, dan manager Wi-Fi versi lama dipasang
+kembali) dan keempatnya tertangkap.

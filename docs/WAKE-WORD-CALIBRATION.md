@@ -59,6 +59,28 @@ Perhatikan **0.934** — di bawah `0.97`, di atas `0.9`. Ini bukti langsung bahw
 
 Uji negatif berpasangan pada mesin yang baru dijalankan ulang: ~80 detik audio percakapan (prompt Indonesia + ucapan Inggris tanpa kata pemicu) menghasilkan **0 deteksi** dan **0 wake palsu**, sementara rekaman "Hey Jarvis" pada mesin yang sama terdeteksi (`prob=0.941`).
 
+## Keterbatasan yang diterima untuk v1.1
+
+Setelah kalibrasi ini, **Jarvis tetap lebih sulit dipanggil daripada Alexa**. Ini
+diterima apa adanya untuk v1.1 — tidak ada kalibrasi lanjutan dan tidak ada
+training ulang. Penyebabnya ada di modelnya, bukan di ambang:
+
+- Plafon model lebih rendah. Pada rekaman bersih, `hey_jarvis` mencapai
+  **0.986–0.995**, sedangkan Alexa mencapai **>0.99**. Karena itu margin Jarvis
+  ke ambang selalu lebih tipis, pada `cutoff` berapa pun.
+- Ambang tidak bisa diturunkan lebih jauh tanpa membuang ketahanan terhadap wake
+  palsu. Pada `0.9`, negatif terburuk yang terukur adalah **0.098**; turun ke
+  `0.85` hanya menambah margin positif tipis sambil memperbesar risiko salah
+  picu, jadi **tidak** dilakukan.
+- Model `hey_jarvis` adalah model bahasa Inggris dengan variasi pelafalan yang
+  terbatas, berbeda dengan "Alexa" yang terlatih pada jauh lebih banyak suara.
+
+Konsekuensinya: **Alexa tetap menjadi kata pemicu bawaan**, dan Jarvis adalah
+pilihan yang harus dipilih secara sadar dari portal atau installer. Bila
+sensitivitas Jarvis ingin ditingkatkan, itu pekerjaan v1.2 dan memerlukan
+pengukuran ulang serta kemungkinan model lain — bukan sekadar menurunkan angka
+`cutoff` di sini.
+
 ## Mengukur ulang di perangkat
 
 Telemetri bersifat opt-in dan mati secara bawaan. Untuk menyalakannya:

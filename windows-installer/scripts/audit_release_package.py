@@ -32,6 +32,14 @@ EXPECTED_CUTOFF = 0.9
 # The release must ship the plain engine, not the calibration build with its
 # opt-in telemetry. Prefix match: the full digest is recorded in the docs.
 RELEASE_KWS_STDIN_PREFIX = "859a969b"
+# The Wi-Fi manager is the only file that changed between the first v1.1 image
+# and this one: the earlier build rejected saving the default wake word, so a
+# device flashed from it could not switch back to Alexa. Pin the fixed build
+# (the binary that runs on Clova #1) so a stale copy cannot ship again.
+EXPECTED_CLOVA_WIFI = "621996736161df6762690ece1b92fdfe3fd6ace93b482709df0c2edfa40660a9"
+# Same idea for the client: this is the exact build verified over three cold
+# boots on Clova #1, including the log line that names the active wake word.
+EXPECTED_CLIENT = "0f7c8108301738e0bb3cc4912723791f2c9ff4cec609fbd936b4da981e666c64"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",
@@ -175,6 +183,14 @@ def main(target):
         check("ships the plain engine, not the calibration build",
               hashlib.sha256(blob("opt/mww/bin/kws_stdin")).hexdigest()
               .startswith(RELEASE_KWS_STDIN_PREFIX))
+
+        check("ships the Wi-Fi manager that can save the default wake word",
+              hashlib.sha256(blob("opt/clova-wifi/bin/clova-wifi")).hexdigest()
+              == EXPECTED_CLOVA_WIFI)
+
+        check("ships the client verified over three cold boots on Clova #1",
+              hashlib.sha256(blob("usr/local/bin/clova-xiaozhi-v2")).hexdigest()
+              == EXPECTED_CLIENT)
 
         for name in MUST_BE_ABSENT:
             check(f"absent: {name}", name not in members)
