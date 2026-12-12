@@ -64,7 +64,26 @@ func ValidateJobOptions(opts JobOptions) error {
 	return nil
 }
 
-// Run executes the complete Clova Xiaozhi Edition v1.0 workflow end-to-end:
+// findRootfs locates the rootfs image inside the firmware directory. The
+// filename carries the firmware version, so it is matched by pattern instead of
+// a hardcoded name — otherwise shipping v1.1 would silently need a code change
+// and a mismatch would only surface as a confusing "file not found" mid-flash.
+func findRootfs(fwDir string) (string, error) {
+	matches, err := filepath.Glob(filepath.Join(fwDir, "clova-xiaozhi-*-rootfs.tar.gz"))
+	if err != nil {
+		return "", fmt.Errorf("pola rootfs tidak valid: %w", err)
+	}
+	switch len(matches) {
+	case 0:
+		return "", fmt.Errorf("file rootfs tidak ditemukan di %s (diharapkan clova-xiaozhi-<versi>-rootfs.tar.gz)", fwDir)
+	case 1:
+		return matches[0], nil
+	default:
+		return "", fmt.Errorf("ada %d file rootfs di %s; sisakan tepat satu", len(matches), fwDir)
+	}
+}
+
+// Run executes the complete Clova Xiaozhi Edition workflow end-to-end:
 // 1. Verify local firmware files (SHA256SUMS.txt)
 // 2. Detect Clova USB (RAM Linux RNDIS or U-Boot 1B8E:C003 -> WinUSB RAM Boot)
 // 3. Configure Windows RNDIS network (192.168.77.2/30) & connect native Go SSH
@@ -75,7 +94,10 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	dtbPath := filepath.Join(fwDir, "clova-128m-final.dtb")
 	kernelPath := filepath.Join(fwDir, "vmlinuz-6.12.32-current-meson64")
 	initrdPath := filepath.Join(fwDir, "initrd-clova-installer.cpio.gz")
-	rootfsPath := filepath.Join(fwDir, "clova-xiaozhi-v1.0-rootfs.tar.gz")
+	rootfsPath, err := findRootfs(fwDir)
+	if err != nil {
+		return err
+	}
 
 	if err := ValidateJobOptions(opts); err != nil {
 		return err

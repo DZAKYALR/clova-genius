@@ -1,6 +1,8 @@
 package orchestrator
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"clova-xiaozhi-installer/internal/sshflash"
@@ -15,5 +17,61 @@ func TestValidateJobOptionsRequiresSSIDForFreshInstall(t *testing.T) {
 		UserCfg: sshflash.UserConfig{WiFiSSID: "MyHome24G"},
 	}); err != nil {
 		t.Fatalf("expected Fresh Install with valid SSID to pass: %v", err)
+	}
+}
+
+func TestFindRootfsAcceptsAnyShippedVersion(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"clova-xiaozhi-v1.1-rootfs.tar.gz"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := findRootfs(dir)
+	if err != nil {
+		t.Fatalf("findRootfs failed for a v1.1 rootfs: %v", err)
+	}
+	if filepath.Base(got) != "clova-xiaozhi-v1.1-rootfs.tar.gz" {
+		t.Fatalf("findRootfs=%q want the v1.1 rootfs", got)
+	}
+}
+
+func TestFindRootfsRefusesAmbiguousOrMissing(t *testing.T) {
+	empty := t.TempDir()
+	if _, err := findRootfs(empty); err == nil {
+		t.Fatalf("expected an error when no rootfs is present")
+	}
+
+	two := t.TempDir()
+	for _, name := range []string{"clova-xiaozhi-v1.0-rootfs.tar.gz", "clova-xiaozhi-v1.1-rootfs.tar.gz"} {
+		if err := os.WriteFile(filepath.Join(two, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := findRootfs(two); err == nil {
+		t.Fatalf("expected an error when two rootfs images are present")
+	}
+}
+
+// The shipped package must satisfy both the filename pattern findRootfs uses
+// and the SHA256SUMS.txt the installer verifies. Checking the real artifact
+// catches a rename or a stale checksum that unit fixtures cannot.
+func TestShippedPackageFirmwareIsDiscoverable(t *testing.T) {
+	matches, _ := filepath.Glob("/home/minji/Clova-Genius/release-staging/Clova-Xiaozhi-*/firmware")
+	if len(matches) == 0 {
+		t.Skip("release package not present in this environment")
+	}
+	for _, fwDir := range matches {
+		rootfs, err := findRootfs(fwDir)
+		if err != nil {
+			t.Fatalf("findRootfs(%s): %v", fwDir, err)
+		}
+		checked, err := sshflash.VerifySHA256SumsFile(fwDir, "SHA256SUMS.txt")
+		if err != nil {
+			t.Fatalf("VerifySHA256SumsFile(%s): %v", fwDir, err)
+		}
+		if _, ok := checked[filepath.Base(rootfs)]; !ok {
+			t.Fatalf("%s: rootfs %s is not listed in SHA256SUMS.txt", fwDir, filepath.Base(rootfs))
+		}
 	}
 }

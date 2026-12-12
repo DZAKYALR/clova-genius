@@ -29,6 +29,7 @@ echo "[4/4] Cross-compiling native Windows 10/11 64-bit GUI executable..."
 mkdir -p "$(dirname "$OUT_EXE")"
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 "$GO_BIN" build \
   -trimpath \
+  -buildvcs=false \
   -ldflags="-H=windowsgui -s -w" \
   -o "$OUT_EXE" \
   ./cmd/installer

@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"clova-xiaozhi-installer/internal/edition"
 )
 
 const (
@@ -773,7 +775,7 @@ fi
 	}
 	man := BackupManifest{
 		CreatedUTC: time.Now().UTC().Format(time.RFC3339),
-		Edition:    "Clova Xiaozhi Edition v1.0 Full NAND Recovery Backup (mtd0..mtd3 ECC + RAW+OOB + UBIFS)",
+		Edition:    edition.Name + " Full NAND Recovery Backup (mtd0..mtd3 ECC + RAW+OOB + UBIFS)",
 		Hardware:   *hw,
 		Files:      filesHash,
 	}
@@ -1046,7 +1048,7 @@ fi
 	}
 	man := BackupManifest{
 		CreatedUTC: time.Now().UTC().Format(time.RFC3339),
-		Edition:    "Clova Xiaozhi Edition v1.0 Installer Backup",
+		Edition:    edition.Name + " Installer Backup",
 		Hardware:   *hw,
 		Files:      filesHash,
 	}
@@ -1412,7 +1414,7 @@ func (c *Client) streamTarGzToMountedSys(tarGzPath string, prog ProgressFunc, st
 	return nil
 }
 
-// FreshInstall flashes Clova Xiaozhi Edition v1.0 cleanly onto mtd1 (ubi0_0) ONLY.
+// FreshInstall flashes Clova Xiaozhi Edition cleanly onto mtd1 (ubi0_0) ONLY.
 // BACKEND ENFORCED: Strictly refuses to touch mtd1 unless backupReceipt is non-nil and
 // passes live SHA256SUMS.txt verification on disk. NEVER touches mtd0, mtd2, or mtd3.
 func (c *Client) FreshInstall(rootfsTarGz string, backupReceipt *BackupReceipt, cfg UserConfig, prog ProgressFunc, logFn LogFunc) error {
@@ -1437,7 +1439,7 @@ rm -rf /mnt/sys/*
 	}
 
 	if logFn != nil {
-		logFn("[FLASH] Menulis firmware Clova Xiaozhi Edition v1.0 ke mtd1...")
+		logFn("[FLASH] Menulis firmware " + edition.Name + " ke mtd1...")
 	}
 	if err := c.streamTarGzToMountedSys(rootfsTarGz, prog, "Flash Firmware"); err != nil {
 		return err
@@ -1473,7 +1475,7 @@ echo "FRESH_INSTALL_VERIFIED"
 		return fmt.Errorf("verifikasi pasca-flash gagal: %w", err)
 	}
 	if logFn != nil {
-		logFn("[DONE] Fresh Install Clova Xiaozhi Edition v1.0 BERHASIL! Clova sedang reboot...")
+		logFn("[DONE] Fresh Install " + edition.Name + " BERHASIL! Clova sedang reboot...")
 	}
 	return nil
 }
