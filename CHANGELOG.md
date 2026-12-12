@@ -10,6 +10,12 @@ All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional 
   - `clova-bt-ctl` publishes connection state to `/tmp/clova-bt/state` and gains `aplay-stop`/`aplay-start` subcommands (`pause-audio`/`resume-audio` reuse them); the client watcher is tied to a BT session generation so a rapid toggle never doubles the announcements.
   - Verified on Clova #1: automated RAM run plus **3 physical cold boots**.
   - See `docs/BLUETOOTH-DEWI-VOICE-V1.1.md`.
+- **Wi-Fi AP Provisioning (Clova #1):** Holding Mute for five seconds opens an **open (no password)** `Clova-Setup-xxxx` hotspot with a captive portal at `192.168.4.1`; a short Mute press still toggles mute on release. The device opens the AP automatically after 60 s without a working saved network, blinks the LED blue while the AP is up, and closes the session after five minutes.
+  - The portal lists scanned networks **sorted strongest signal first** and still accepts a manual SSID for hidden networks; open and WPA2-PSK targets are supported. A candidate is only saved after it obtains a lease and a default route; failures reopen the same AP, and cancel/timeout return the device to the previous network.
+  - New profiles are stored atomically in `/etc/xiaozhi/wifi-profiles.json` (mode `0600`, max 8) while the legacy `wpa_clova.conf` blocks stay in use. The manager never writes Xiaozhi config, identity, activation, Genius, wake word or Bluetooth pairing.
+  - The offline Indonesian prompts now use the **Dewi voice** (`core-firmware/wifi-voice`, 16 kHz mono), matching the welcome and BT notifications.
+  - `S99xiaozhi` stops the vendor supplicant before handing `wlan0` to the manager, and no longer plays its own startup chime (the client's chime + welcome already runs once per cold boot).
+  - See `docs/WIFI-PROVISIONING.md` and `docs/WIFI-PROVISIONING-AUDIT.md`.
 
 ## [1.0.0] — 2026-12-10 (Stable Public Release)
 
