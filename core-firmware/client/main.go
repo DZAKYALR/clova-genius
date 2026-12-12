@@ -705,7 +705,8 @@ type ClovaApp struct {
 	pendingBTAction    atomic.Int32 // 1 = enable BT after TTS stop, -1 = disable BT
 	mediaStartedInSess atomic.Int32 // 1 = media.play_url / resume triggered during active voice turn
 	goodbyeLock        atomic.Bool
-	btNotifyMu         sync.Mutex // serialises BT voice notifications with BT mode transitions
+	btNotifyMu         sync.Mutex    // serialises BT voice notifications with BT mode transitions
+	btWatchGen         atomic.Uint64 // BT session generation for the connection watcher
 
 	wsMu      sync.Mutex
 	wsConn    *websocket.Conn
@@ -1425,7 +1426,7 @@ func (a *ClovaApp) setBluetoothMode(enable bool) {
 			return
 		}
 		a.btActive.Store(true)
-		go a.watchBTConnection()
+		go a.watchBTConnection(a.btWatchGen.Add(1))
 		fmt.Println("[BT] Bluetooth Speaker aktif! Pair ke 'Clova ON+' (tahan tombol BT atau ucapkan 'Alexa, matikan bluetooth' untuk keluar)")
 	} else {
 		if !a.btActive.Load() && a.State() != StateBluetooth {
@@ -1433,6 +1434,7 @@ func (a *ClovaApp) setBluetoothMode(enable bool) {
 		}
 		fmt.Println("[BT] Keluar mode Bluetooth Speaker -> kembali ke Xiaozhi ...")
 		a.btActive.Store(false)
+		a.btWatchGen.Add(1) // invalidate any running connection watcher
 		a.btMuted.Store(false)
 		a.btNotifyMu.Lock()
 		_ = exec.Command(btCtlPath(), "stop").Run()

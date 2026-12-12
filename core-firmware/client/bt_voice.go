@@ -78,9 +78,11 @@ func readBTConnState() string {
 }
 
 // watchBTConnection announces phone connect/disconnect while in Bluetooth Speaker mode.
-func (a *ClovaApp) watchBTConnection() {
+// gen ties the watcher to a single BT session so a rapid toggle never leaves two
+// watchers running (which would double the notifications).
+func (a *ClovaApp) watchBTConnection(gen uint64) {
 	last := "idle"
-	for a.btActive.Load() {
+	for a.btActive.Load() && a.btWatchGen.Load() == gen {
 		state := readBTConnState()
 		if state != last {
 			switch state {
