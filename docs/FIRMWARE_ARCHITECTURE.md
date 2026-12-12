@@ -102,6 +102,43 @@ Siapa pun yang mengetahui URL itu dapat mengirim perintah ke perangkat. Karena i
 URL Device Plane harus diperlakukan seperti kredensial (jangan di-commit, jangan
 dibagikan), dan server sisi penerima wajib memverifikasi klien sendiri.
 
+#### 2.4.1 Rekomendasi bila Anda menjalankan Device Plane sendiri
+
+Bagian ini untuk pengguna yang mengaktifkan Device Plane dan menjalankan
+servernya sendiri. Kalau Anda memakai mode standar Xiaozhi (`device_plane_ws_url`
+kosong), tidak ada yang perlu dilakukan.
+
+1. **Verifikasi klien di server, jangan andalkan kerahasiaan URL.** URL bisa
+   bocor lewat log proxy, riwayat shell, atau screenshot. Server harus meminta
+   kredensial **per perangkat** — bukan satu token global — dan menolak klien
+   yang tidak membawanya. Token per perangkat juga membuat satu perangkat yang
+   bocor tidak membahayakan perangkat lain.
+2. **Firmware v1.1 menyambung ke URL apa adanya**, sehingga token dapat
+   ditempatkan sebagai query string:
+   `wss://server-anda.example/device/ws?token=<rahasia>`. Ini jalur yang paling
+   kompatibel. Bila server Anda juga menerima header, `Authorization: Bearer`
+   atau `X-Device-Token` lebih baik karena tidak pernah muncul di URL.
+   **Jangan pernah mencatat token ke log** — termasuk access log: redaksi query
+   string wajib.
+3. **Jangan pernah mengarahkan seluruh hostname ke API internal server.**
+   Autentikasi berbasis "permintaan datang dari localhost" **tidak berlaku**
+   begitu ada tunnel/reverse proxy: cloudflared dan proxy lain menyambung ulang
+   dari `127.0.0.1`, sehingga setiap permintaan dari internet terlihat lokal.
+   Batasi rute ke path yang benar-benar dipakai perangkat (`/device/ws`,
+   `/media/stream/...`), dan sisanya kembalikan 404 — jangan pernah meneruskan
+   `/local/*`, `/api/internal/*`, atau UI admin ke internet.
+4. **Jangan mengandalkan header proxy sebagai pengaman.** Header seperti
+   `X-Forwarded-For` bisa hilang di jalur proxy berlapis. Kalau dipakai, posisinya
+   adalah **penolakan tambahan** ("permintaan ini diteruskan, jadi bukan lokal"),
+   bukan sumber kepercayaan.
+5. **Proteksi UI admin.** Portal/UI manajemen harus punya autentikasi sendiri
+   (token operator atau login), dan idealnya juga berada di belakang lapisan
+   login di edge (mis. Cloudflare Access). Membind ke `127.0.0.1` saja bukan
+   kontrol keamanan bila UI itu dipublikasikan lewat tunnel.
+6. **Jangan arahkan `device_plane_ws_url` ke server yang tidak Anda kendalikan.**
+   Server itu dapat mengirim `media.play_url` — yaitu memutar audio apa pun di
+   speaker Anda — dan melihat seluruh metadata `hello` perangkat.
+
 ### 2.5 Ikatan akun Xiaozhi tidak dilepas oleh Fresh Install
 
 Identitas perangkat (*Device-Id*) diturunkan dari **MAC `wlan0`**, dan MAC tidak
