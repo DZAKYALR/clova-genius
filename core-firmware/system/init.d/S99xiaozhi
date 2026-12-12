@@ -65,13 +65,29 @@ ensure_wifi() {
   fi
 }
 
+clear_provisioning_filters() {
+  # A manager killed mid-provisioning cannot remove its own firewall rules, and
+  # they would blackhole wlan0 once the interface returns to station mode.
+  base=/opt/clova-wifi/bin
+  [ -x "$base/iptables" ] || return 0
+  for cmd in iptables ip6tables; do
+    for chain in INPUT FORWARD OUTPUT; do
+      "$base/$cmd" -S "$chain" 2>/dev/null | grep -- "-m comment --comment clova-wifi-provisioning" | sed 's/^-A/-D/' | while read -r rule; do
+        "$base/$cmd" $rule 2>/dev/null || true
+      done
+    done
+  done
+}
+
 cleanup_children() {
   killall clova-xiaozhi-v2 xiaozhi-clova 2>/dev/null || true
-  for p in $(ps | grep -E "/opt/xiaozhi/bin/|/opt/mww/bin/|clova-xiaozhi-led-pipe|/usr/bin/arecord|clova-xiaozhi-v2" | grep -v grep | awk '{print $1}'); do
+  # Never touch the provisioning daemons: hostapd/dnsmasq also live in
+  # /opt/xiaozhi/bin, and killing them would tear down a live setup AP.
+  for p in $(ps | grep -E "/opt/xiaozhi/bin/|/opt/mww/bin/|clova-xiaozhi-led-pipe|/usr/bin/arecord|clova-xiaozhi-v2" | grep -vE "/opt/xiaozhi/bin/(hostapd|dnsmasq)|/opt/clova-wifi" | grep -v grep | awk '{print $1}'); do
     kill "$p" 2>/dev/null || true
   done
   sleep 1
-  for p in $(ps | grep -E "/opt/xiaozhi/bin/|/opt/mww/bin/|clova-xiaozhi-led-pipe|/usr/bin/arecord|clova-xiaozhi-v2" | grep -v grep | awk '{print $1}'); do
+  for p in $(ps | grep -E "/opt/xiaozhi/bin/|/opt/mww/bin/|clova-xiaozhi-led-pipe|/usr/bin/arecord|clova-xiaozhi-v2" | grep -vE "/opt/xiaozhi/bin/(hostapd|dnsmasq)|/opt/clova-wifi" | grep -v grep | awk '{print $1}'); do
     kill -9 "$p" 2>/dev/null || true
   done
 }
@@ -178,6 +194,22 @@ case "$1" in
     for p in $(ps | grep "S99xiaozhi _supervise" | grep -v grep | awk '{print $1}'); do
       [ "$p" != "$SELF" ] && kill "$p" 2>/dev/null || true
     done
+    # Wait for the outgoing supervisor to release wlan0 and ALSA. Starting a
+    # new one too early leaves two managers racing over the interface.
+    i=0
+    while [ $i -lt 25 ]; do
+      left=$(ps | grep "S99xiaozhi _supervise" | grep -v grep | wc -l)
+      [ "$left" -eq 0 ] && break
+      sleep 1
+      i=$((i + 1))
+    done
+    for p in $(ps | grep "S99xiaozhi _supervise" | grep -v grep | awk '{print $1}'); do
+      [ "$p" != "$SELF" ] && kill -9 "$p" 2>/dev/null || true
+    done
+    for p in $(pidof clova-wifi 2>/dev/null || true); do
+      kill -9 "$p" 2>/dev/null || true
+    done
+    clear_provisioning_filters
     cleanup_children
     /usr/local/bin/clova-led off
     ;;

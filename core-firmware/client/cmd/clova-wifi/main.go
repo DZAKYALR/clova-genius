@@ -191,9 +191,12 @@ func run(ctx context.Context, r wifiModes, manual <-chan struct{}, previousPath,
 					case <-ctx.Done():
 					case <-time.After(10 * time.Second):
 					}
+				} else {
+					log.Println("Wi-Fi provisioning session closed early:", err)
 				}
 				break
 			}
+			log.Printf("Provisioning: portal request (ssid=%q open=%t cancel=%t)", input.SSID, input.Open, input.Cancel)
 			if input.Cancel {
 				r.voice(ctx, "cancel")
 				break
@@ -218,6 +221,7 @@ func run(ctx context.Context, r wifiModes, manual <-chan struct{}, previousPath,
 		}
 		timedOut := errors.Is(portalCtx.Err(), context.DeadlineExceeded)
 		cancel()
+		log.Printf("Provisioning: session closed (timed out=%t)", timedOut)
 		if timedOut && ctx.Err() == nil {
 			r.voice(ctx, "timeout")
 		}
@@ -239,6 +243,10 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	go func() {
+		<-ctx.Done()
+		log.Println("Wi-Fi manager stopping:", ctx.Err())
+	}()
 	r, err := newRadio(stateDir)
 	if err != nil {
 		log.Fatal(err)
