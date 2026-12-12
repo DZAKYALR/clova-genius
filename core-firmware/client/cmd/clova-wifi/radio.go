@@ -648,20 +648,30 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 	if err != nil {
 		return credentials{}, err
 	}
-	apsJSON, err := json.Marshal(aps)
+	initJSON, err := json.Marshal(portalInit{APs: aps, Server: readServerConfig()})
 	if err != nil {
 		return credentials{}, err
 	}
+	// fd 4 lets the manager acknowledge a server-only change while the hotspot
+	// stays up. The portal must never report success before the file is written.
+	replyRead, replyWrite, err := os.Pipe()
+	if err != nil {
+		return credentials{}, err
+	}
+	defer replyWrite.Close()
 	child := exec.CommandContext(ctx, exe, "portal")
-	child.ExtraFiles = []*os.File{descriptor}
-	child.Stdin = bytes.NewReader(apsJSON)
+	child.ExtraFiles = []*os.File{descriptor, replyRead}
+	child.Stdin = bytes.NewReader(initJSON)
 	requests, err := child.StdoutPipe()
 	if err != nil {
+		replyRead.Close()
 		return credentials{}, err
 	}
 	if err := child.Start(); err != nil {
+		replyRead.Close()
 		return credentials{}, err
 	}
+	replyRead.Close()
 	defer func() { _ = child.Process.Kill(); _ = child.Wait() }()
 	ready := make(chan bool, 1)
 	go func() {
@@ -694,15 +704,38 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 		go r.voice(audioCtx, "retry")
 	}
 
-	var input credentials
-	if err := json.NewDecoder(io.LimitReader(requests, 4096)).Decode(&input); err != nil {
-		if err := ctx.Err(); err != nil {
-			return credentials{}, err
+	decoder := json.NewDecoder(io.LimitReader(requests, 65536))
+	for {
+		var input credentials
+		if err := decoder.Decode(&input); err != nil {
+			if err := ctx.Err(); err != nil {
+				return credentials{}, err
+			}
+			return credentials{}, errors.New("portal request channel closed")
 		}
-		return credentials{}, errors.New("portal request channel closed")
+		if !input.ServerOnly {
+			if !input.Cancel && !input.valid() {
+				return credentials{}, errors.New("invalid portal credentials")
+			}
+			return input, nil
+		}
+		failure := ""
+		if err := writeServerConfig(input.Server); err != nil {
+			log.Println("Provisioning: server configuration rejected:", err)
+			failure = err.Error()
+		} else {
+			// A different server will not know this device, so the activation
+			// code from the previous server is stale. The device identity in
+			// /etc/xiaozhi is deliberately left untouched.
+			_ = os.Remove("/tmp/xiaozhi-activation.json")
+			if input.Server == "" {
+				log.Print("Provisioning: OTA server reset to the built-in default")
+			} else {
+				log.Print("Provisioning: OTA server set to ", input.Server)
+			}
+		}
+		if err := json.NewEncoder(replyWrite).Encode(portalReply{Error: failure}); err != nil {
+			return credentials{}, errors.New("portal request channel closed")
+		}
 	}
-	if !input.Cancel && !input.valid() {
-		return credentials{}, errors.New("invalid portal credentials")
-	}
-	return input, nil
 }

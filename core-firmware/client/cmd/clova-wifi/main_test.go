@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -532,5 +534,213 @@ func writeTestWav(t *testing.T, path string, rate, channels, bits uint16, frames
 	buf.Write(make([]byte, frames*block))
 	if err := os.WriteFile(path, buf.Bytes(), 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestServerURLIsValidatedBeforeItIsStored(t *testing.T) {
+	valid := []string{
+		"",
+		"   ",
+		"https://api.tenclass.net/xiaozhi/ota/",
+		"https://xiaozhi.example.com/ota",
+		"https://192.168.1.30:8443/xiaozhi/ota/",
+		"http://192.168.1.30:8003/xiaozhi/ota/",
+		"http://10.0.0.5/ota",
+		"http://127.0.0.1:8989/xiaozhi/ota/",
+		"http://localhost:8989/xiaozhi/ota/",
+	}
+	for _, value := range valid {
+		if _, err := normalizeServerURL(value); err != nil {
+			t.Fatalf("normalizeServerURL(%q) rejected a usable endpoint: %v", value, err)
+		}
+	}
+	// Plain http to a public host would leak the activation token, and anything
+	// that is not an http(s) endpoint has no OTA client behind it.
+	invalid := []string{
+		"api.tenclass.net/xiaozhi/ota/",
+		"ftp://api.tenclass.net/xiaozhi/ota/",
+		"ws://api.tenclass.net/xiaozhi/ota/",
+		"https://",
+		"https://user:secret@api.tenclass.net/ota",
+		"http://api.tenclass.net/xiaozhi/ota/",
+		"http://xiaozhi.example.com/ota",
+		"https://api.tenclass.net/ota#frag",
+		"https://api.tenclass.net:0/ota",
+		"https://api.tenclass.net:99999/ota",
+		"https://api.tenclass.net/o ta",
+		"https://" + strings.Repeat("a", 250) + ".example.com/ota",
+	}
+	for _, value := range invalid {
+		if got, err := normalizeServerURL(value); err == nil {
+			t.Fatalf("normalizeServerURL(%q) accepted an unusable endpoint as %q", value, got)
+		}
+	}
+	if got, err := normalizeServerURL("  https://xiaozhi.example.com/ota  "); err != nil || got != "https://xiaozhi.example.com/ota" {
+		t.Fatalf("surrounding whitespace was not trimmed: %q %v", got, err)
+	}
+}
+
+func TestServerConfigRoundTripAndReset(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "server.json")
+	if got := readServerConfigAt(path); got != "" {
+		t.Fatalf("missing file should mean the built-in default, got %q", got)
+	}
+	if err := writeServerConfigAt(path, "https://self.example.com/xiaozhi/ota/"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readServerConfigAt(path); got != "https://self.example.com/xiaozhi/ota/" {
+		t.Fatalf("stored endpoint did not come back: %q", got)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("server.json must stay private, got %v", info.Mode().Perm())
+	}
+	// Clearing the field must restore the default instead of storing "".
+	if err := writeServerConfigAt(path, "  "); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cleared endpoint should remove the file, stat err=%v", err)
+	}
+	if got := readServerConfigAt(path); got != "" {
+		t.Fatalf("cleared endpoint should fall back to the default, got %q", got)
+	}
+	// A hand-edited file with a public http endpoint must not be honoured.
+	if err := os.WriteFile(path, []byte(`{"ota_url":"http://api.tenclass.net/ota"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := readServerConfigAt(path); got != "" {
+		t.Fatalf("unsafe stored endpoint was honoured: %q", got)
+	}
+}
+
+func TestPortalSavesServerWithoutTouchingWiFi(t *testing.T) {
+	const nonce = "server-nonce"
+	submitRead, submitWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	replyRead, replyWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer submitWrite.Close()
+	defer replyWrite.Close()
+	var sent []credentials
+	p := &portal{
+		nonce: nonce, aps: []accessPoint{{Name: "Sh@rkbet", Mode: "WPA2", DBM: "-54"}},
+		server: "", reply: bufio.NewReader(replyRead),
+		submit: func(c credentials) error {
+			sent = append(sent, c)
+			return json.NewEncoder(submitWrite).Encode(c)
+		},
+	}
+	// The manager acknowledges the change on the reply pipe.
+	acknowledged := make(chan struct{})
+	go func() {
+		defer close(acknowledged)
+		var request credentials
+		if err := json.NewDecoder(submitRead).Decode(&request); err != nil {
+			return
+		}
+		reply := portalReply{}
+		if !request.ServerOnly {
+			reply.Error = "not a server change"
+		}
+		_ = json.NewEncoder(replyWrite).Encode(reply)
+	}()
+	form := url.Values{"server": {"https://self.example.com/xiaozhi/ota/"}, "nonce": {nonce}}
+	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-server", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40003"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.Header.Set("Origin", "null")
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusOK {
+		t.Fatalf("server-only save failed: %d %s", w.Code, w.Body.String())
+	}
+	<-acknowledged
+	if len(sent) != 1 || !sent[0].ServerOnly || sent[0].Server != "https://self.example.com/xiaozhi/ota/" || sent[0].SSID != "" {
+		t.Fatalf("server change was not forwarded as a server-only request: %#v", sent)
+	}
+	if !strings.Contains(w.Body.String(), "Server OTA disimpan: https://self.example.com/xiaozhi/ota/") {
+		t.Fatalf("saved endpoint was not confirmed to the user: %s", w.Body.String())
+	}
+	// Reopening the portal must show the stored endpoint, and the Wi-Fi form
+	// must still be usable afterwards.
+	open := httptest.NewRequest(http.MethodGet, "http://"+portalHost+"/", nil)
+	open.RemoteAddr = "192.168.4.10:40003"
+	w = httptest.NewRecorder()
+	p.ServeHTTP(w, open)
+	if !strings.Contains(w.Body.String(), `value="https://self.example.com/xiaozhi/ota/"`) {
+		t.Fatal("stored endpoint is not shown when the portal is reopened")
+	}
+	if !strings.Contains(w.Body.String(), `action="/save"`) {
+		t.Fatal("Wi-Fi form disappeared after a server change")
+	}
+}
+
+func TestPortalRejectsUnusableServer(t *testing.T) {
+	const nonce = "server-nonce"
+	p := &portal{nonce: nonce, server: "", submit: func(credentials) error {
+		t.Fatal("an unusable endpoint must not reach the manager")
+		return nil
+	}}
+	form := url.Values{"server": {"http://api.tenclass.net/xiaozhi/ota/"}, "nonce": {nonce}}
+	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-server", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40004"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("plain http to a public host should be refused, got %d", w.Code)
+	}
+	// A stale nonce must still be rejected on the new endpoint.
+	form.Set("nonce", "wrong")
+	post = httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save-server", strings.NewReader(form.Encode()))
+	post.RemoteAddr = "192.168.4.10:40004"
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w = httptest.NewRecorder()
+	p.ServeHTTP(w, post)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("server endpoint must keep the nonce check, got %d", w.Code)
+	}
+}
+
+func TestPortalKeepsHostileSSIDOutOfTheLayout(t *testing.T) {
+	// A network name can carry bidirectional overrides and zero-width joiners
+	// that would otherwise reorder or break the whole page.
+	hostile := "Kafe\u202e\u200b\nWi\u0301fi\u0007  Bersama"
+	clean := displaySSID(hostile)
+	for _, bad := range []string{"\u202e", "\u200b", "\n", "\u0007"} {
+		if strings.Contains(clean, bad) {
+			t.Fatalf("display label still contains %q: %q", bad, clean)
+		}
+	}
+	if clean != "Kafe Wi\u0301fi Bersama" {
+		t.Fatalf("unexpected display label: %q", clean)
+	}
+	if got := displaySSID("   "); got != "(tanpa nama)" {
+		t.Fatalf("empty name should be labelled, got %q", got)
+	}
+	if got := displaySSID(strings.Repeat("x", 40)); len([]rune(got)) != maxDisplaySSID+1 {
+		t.Fatalf("long name should be truncated with an ellipsis, got %q", got)
+	}
+
+	p := &portal{nonce: "ssid-nonce", aps: []accessPoint{{Name: hostile, Mode: "WPA2", DBM: "-61"}}}
+	r := httptest.NewRequest(http.MethodGet, "http://"+portalHost+"/", nil)
+	r.RemoteAddr = "192.168.4.10:40005"
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, r)
+	body := w.Body.String()
+	if !strings.Contains(body, "Kafe Wi\u0301fi Bersama") {
+		t.Fatalf("portal did not render the sanitized label: %s", body)
+	}
+	// The tappable entry must still fill in the exact network name.
+	if !strings.Contains(body, "data-ssid=\"Kafe") {
+		t.Fatalf("raw SSID was lost from the tappable entry: %s", body)
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -26,6 +27,22 @@ type credentials struct {
 	Password string
 	Open     bool
 	Cancel   bool
+	// ServerOnly marks a request that only changes the OTA server, so the
+	// station attempt is not started and the hotspot stays up.
+	ServerOnly bool
+	Server     string
+}
+
+// portalInit is handed to the portal process on stdin.
+type portalInit struct {
+	APs    []accessPoint `json:"aps"`
+	Server string        `json:"server"`
+}
+
+// portalReply is written back to the portal process once a server-only change
+// has been persisted. An empty Error means success.
+type portalReply struct {
+	Error string `json:"error,omitempty"`
 }
 
 func (c credentials) valid() bool {
@@ -47,28 +64,82 @@ type accessPoint struct {
 	Mode string
 }
 
+// Display returns a label that is safe to draw in the portal. The real SSID is
+// kept verbatim in the tappable entry so picking it still fills in the exact
+// network name, but control, zero-width and bidirectional characters are
+// stripped from what the user sees so they cannot reorder or break the layout.
+func (a accessPoint) Display() string {
+	return displaySSID(a.Name)
+}
+
+func displaySSID(name string) string {
+	var out []rune
+	space := false
+	for _, r := range name {
+		switch {
+		case r == '\ufeff' || (r >= 0x200b && r <= 0x200f) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069):
+			continue
+		case r < 32 || r == 127:
+			space = true
+		case r == ' ' || r == '\t':
+			space = true
+		default:
+			if space && len(out) > 0 {
+				out = append(out, ' ')
+			}
+			space = false
+			out = append(out, r)
+		}
+	}
+	if len(out) > maxDisplaySSID {
+		out = append(out[:maxDisplaySSID], '…')
+	}
+	label := string(out)
+	if strings.TrimSpace(label) == "" {
+		return "(tanpa nama)"
+	}
+	return label
+}
+
+const maxDisplaySSID = 24
+
 var page = template.Must(template.New("setup").Parse(`<!doctype html>
 <html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wi-Fi Clova</title><style>body{font:1rem system-ui;margin:1.5rem auto;padding:0 1rem;max-width:32rem}
 input,button{font:inherit;padding:.7rem;margin:.35rem 0;max-width:100%;box-sizing:border-box}
 input:not([type=checkbox]){width:100%}button{cursor:pointer;display:block}h1{font-size:1.35rem}
+h2{font-size:1.05rem;margin:1.6rem 0 .2rem}
 #nets{list-style:none;padding:0;margin:.5rem 0}
 #nets .net{display:flex;justify-content:space-between;align-items:center;gap:.5rem;width:100%;text-align:left;background:#f4f4f5;border:1px solid #d4d4d8;border-radius:.6rem}
 #nets .net.sel{background:#e0e7ff;border-color:#6366f1}
+#nets .net .label{overflow-wrap:anywhere}
 #nets .net .meta{color:#52525b;font-size:.85rem;white-space:nowrap}
-.save{background:#4f46e5;color:#fff;border:0;border-radius:.6rem;width:100%}</style>
+.hint{color:#52525b;font-size:.85rem;margin:.2rem 0}
+.notice{background:#dcfce7;border:1px solid #86efac;border-radius:.6rem;padding:.7rem;overflow-wrap:anywhere}
+.current{color:#52525b;font-size:.85rem;overflow-wrap:anywhere}
+.save{background:#4f46e5;color:#fff;border:0;border-radius:.6rem;width:100%}
+.save.alt{background:#3f3f46}</style>
 <h1>Wi-Fi Clova</h1>
+{{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
 <form action="/save" method="post" autocomplete="off">
 <input type="hidden" name="nonce" value="{{.Nonce}}">
 <label for="ssid">Nama jaringan (SSID)</label>
 <input id="ssid" name="ssid" list="nearby" maxlength="32" required>
-<datalist id="nearby">{{range .APs}}<option value="{{.Name}}">{{.Mode}} · {{.DBM}} dBm</option>{{end}}</datalist>
-{{if .APs}}<p>Ketuk salah satu jaringan untuk mengisi kolom di atas:</p><ul id="nets">{{range .APs}}<li><button type="button" class="net" data-ssid="{{.Name}}" data-open="{{if eq .Mode "Terbuka"}}1{{else}}0{{end}}"><span>{{.Name}}</span><span class="meta">{{.Mode}} · {{.DBM}} dBm</span></button></li>{{end}}</ul>{{end}}
+<datalist id="nearby">{{range .APs}}<option value="{{.Name}}">{{.Display}} · {{.Mode}} · {{.DBM}} dBm</option>{{end}}</datalist>
+{{if .APs}}<p>Ketuk salah satu jaringan untuk mengisi kolom di atas:</p><ul id="nets">{{range .APs}}<li><button type="button" class="net" data-ssid="{{.Name}}" data-open="{{if eq .Mode "Terbuka"}}1{{else}}0{{end}}"><span class="label">{{.Display}}</span><span class="meta">{{.Mode}} · {{.DBM}} dBm</span></button></li>{{end}}</ul>{{end}}
 <label for="password">Sandi Wi-Fi</label>
 <input id="password" name="password" type="password" maxlength="63" autocomplete="new-password">
 <label><input type="checkbox" id="open" name="open" value="yes"> Jaringan terbuka (tanpa sandi)</label>
 <p>Clova akan menutup hotspot sementara untuk menguji jaringan. Jika gagal, sambungkan kembali ke hotspot yang sama.</p>
 <button class="save">Simpan dan sambungkan</button></form>
+<h2>Server OTA (opsional)</h2>
+<form action="/save-server" method="post" autocomplete="off">
+<input type="hidden" name="nonce" value="{{.Nonce}}">
+<label for="server">Alamat server OTA</label>
+<input id="server" name="server" maxlength="200" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://api.tenclass.net/xiaozhi/ota/" value="{{.Server}}">
+<p class="hint">Kosongkan untuk memakai server bawaan Xiaozhi.me. Isi hanya jika Anda memakai server Xiaozhi sendiri.</p>
+<p class="current">Server saat ini: {{if .Server}}{{.Server}}{{else}}bawaan Xiaozhi.me{{end}}</p>
+<button class="save alt">Simpan server</button></form>
 <form action="/cancel" method="post"><input type="hidden" name="nonce" value="{{.Nonce}}"><button>Batal</button></form>
 <script nonce="{{.ScriptNonce}}">(function(){
 var ssid=document.getElementById('ssid'),pw=document.getElementById('password'),open=document.getElementById('open');
@@ -94,6 +165,8 @@ type portal struct {
 	nonce  string
 	sent   bool
 	aps    []accessPoint
+	server string
+	reply  *bufio.Reader
 	submit func(credentials) error
 }
 
@@ -124,25 +197,14 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.owner = ip
-		scriptNonce, err := newNonce()
-		if err != nil {
-			http.Error(w, "Portal tidak siap.", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+scriptNonce+"'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = page.Execute(w, struct {
-			Nonce       string
-			ScriptNonce string
-			APs         []accessPoint
-		}{p.nonce, scriptNonce, p.aps})
+		p.render(w, "")
 		return
 	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	if r.Method != http.MethodPost || (r.URL.Path != "/save" && r.URL.Path != "/cancel") {
+	if r.Method != http.MethodPost || (r.URL.Path != "/save" && r.URL.Path != "/cancel" && r.URL.Path != "/save-server") {
 		http.Error(w, "Permintaan tidak didukung.", http.StatusMethodNotAllowed)
 		return
 	}
@@ -156,6 +218,10 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil || subtle.ConstantTimeCompare([]byte(r.PostForm.Get("nonce")), []byte(p.nonce)) != 1 {
 		http.Error(w, "Sesi portal tidak valid.", http.StatusForbidden)
+		return
+	}
+	if r.URL.Path == "/save-server" {
+		p.saveServer(w, r.PostForm.Get("server"))
 		return
 	}
 	if p.sent {
@@ -181,6 +247,69 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	p.sent = true
 	_ = p.submit(request)
+}
+
+// saveServer stores a new OTA endpoint without touching the Wi-Fi settings, so
+// the hotspot stays up and the phone keeps its page. The URL is checked here
+// only syntactically: while the hotspot is up the device has no internet and
+// cannot probe the endpoint yet.
+func (p *portal) saveServer(w http.ResponseWriter, raw string) {
+	requested, err := normalizeServerURL(raw)
+	if err != nil {
+		http.Error(w, "Server OTA tidak dapat dipakai: "+err.Error()+".", http.StatusBadRequest)
+		return
+	}
+	if requested == p.server {
+		p.render(w, "Server OTA tidak berubah.")
+		return
+	}
+	if err := p.submit(credentials{ServerOnly: true, Server: requested}); err != nil {
+		http.Error(w, "Portal tidak siap.", http.StatusInternalServerError)
+		return
+	}
+	if failure := p.awaitReply(); failure != "" {
+		http.Error(w, "Server OTA gagal disimpan: "+failure+".", http.StatusInternalServerError)
+		return
+	}
+	p.server = requested
+	if requested == "" {
+		p.render(w, "Server OTA dikembalikan ke server bawaan Xiaozhi.me.")
+		return
+	}
+	p.render(w, "Server OTA disimpan: "+requested)
+}
+
+// awaitReply blocks until the manager has persisted a server-only change.
+func (p *portal) awaitReply() string {
+	if p.reply == nil {
+		return ""
+	}
+	line, err := p.reply.ReadString('\n')
+	if err != nil && line == "" {
+		return "portal terputus"
+	}
+	var reply portalReply
+	if json.Unmarshal([]byte(line), &reply) != nil {
+		return "portal terputus"
+	}
+	return reply.Error
+}
+
+func (p *portal) render(w http.ResponseWriter, message string) {
+	scriptNonce, err := newNonce()
+	if err != nil {
+		http.Error(w, "Portal tidak siap.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+scriptNonce+"'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = page.Execute(w, struct {
+		Nonce       string
+		ScriptNonce string
+		APs         []accessPoint
+		Server      string
+		Notice      string
+	}{p.nonce, scriptNonce, p.aps, p.server, message})
 }
 
 func newNonce() (string, error) {
@@ -225,13 +354,19 @@ func servePortal() error {
 			return err
 		}
 	}
-	var aps []accessPoint
-	if err := json.NewDecoder(io.LimitReader(os.Stdin, 32768)).Decode(&aps); err != nil {
+	var init portalInit
+	if err := json.NewDecoder(io.LimitReader(os.Stdin, 65536)).Decode(&init); err != nil {
 		return errors.New("portal initialization failed")
 	}
 	nonce, err := newNonce()
 	if err != nil {
 		return err
+	}
+	// fd 4 carries the manager's acknowledgement of a server-only change. It is
+	// optional so the portal can still be started by hand for debugging.
+	var reply *bufio.Reader
+	if descriptor := os.NewFile(4, "portal reply"); descriptor != nil {
+		reply = bufio.NewReader(descriptor)
 	}
 	socket := os.NewFile(3, "portal listener")
 	ln, err := net.FileListener(socket)
@@ -241,7 +376,7 @@ func servePortal() error {
 	}
 	defer ln.Close()
 	server := http.Server{
-		Handler:           &portal{nonce: nonce, aps: aps, submit: func(c credentials) error { return json.NewEncoder(os.Stdout).Encode(c) }},
+		Handler:           &portal{nonce: nonce, aps: init.APs, server: init.Server, reply: reply, submit: func(c credentials) error { return json.NewEncoder(os.Stdout).Encode(c) }},
 		ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 7 * time.Second, WriteTimeout: 7 * time.Second,
 		IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096,
 		ErrorLog: log.New(io.Discard, "", 0),

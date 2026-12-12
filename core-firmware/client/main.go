@@ -16,6 +16,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -508,10 +509,50 @@ func loadClovaConfig() *ClovaConfig {
 			}
 		}
 	}
+	// The provisioning portal stores the chosen OTA server separately so that
+	// config.json — Genius MCP and Device Plane included — is never rewritten.
+	if b, err := os.ReadFile("/etc/xiaozhi/server.json"); err == nil {
+		var parsed struct {
+			OTAURL string `json:"ota_url"`
+		}
+		if json.Unmarshal(b, &parsed) == nil {
+			if chosen := strings.TrimSpace(parsed.OTAURL); validServerURL(chosen) {
+				cfg.OTAURL = chosen
+				// A self-hosted server hands out its own websocket URL, so a
+				// pinned ws_url from config.json must not override it.
+				cfg.WSURL = ""
+			}
+		}
+	}
 	if ew := strings.ToLower(strings.TrimSpace(os.Getenv("CLOVA_WAKE_WORD"))); ew != "" {
 		cfg.WakeWord = ew
 	}
 	return cfg
+}
+
+// validServerURL accepts only a plain http(s) endpoint. https is always used
+// with full certificate verification; plain http is refused for anything that
+// is not on the local network.
+func validServerURL(raw string) bool {
+	if raw == "" || len(raw) > 200 || strings.IndexFunc(raw, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
+		return false
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || parsed.User != nil {
+		return false
+	}
+	if parsed.Scheme == "https" {
+		return true
+	}
+	if parsed.Scheme != "http" {
+		return false
+	}
+	host := parsed.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
 }
 
 type kwsLaunchSpec struct {

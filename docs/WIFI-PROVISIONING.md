@@ -34,6 +34,27 @@ Peralatan vendor yang tersedia di NAND: `hostapd` 2.11, `dnsmasq` 2.90, `wpa_sup
 - WAV sudah tersedia di `core-firmware/wifi-voice` (suara Dewi, **48 kHz stereo S16_LE**). `python3 core-firmware/builder/build_wifi_voice.py <direktori-keluaran>` menyalinnya, dan hanya memakai `espeak-ng` + `ffmpeg` bila direktori tersebut tidak ada (juga 48 kHz stereo). Jangan mengubah laju atau jumlah kanal: `plughw:0,0` tidak melakukan resample dan panduan akan terdengar terlalu cepat.
 - Builder lab menerima `--wifi-bin`, `--wifi-firewall-bin` dan `--wifi-voice-dir`. Gunakan multicall ARM64 iptables legacy yang mendukung IPv4 dan IPv6.
 
+## Server OTA (opsional)
+
+Portal punya kolom **Server OTA (opsional)** dengan tombol **Simpan server** tersendiri, jadi pengguna bisa berpindah server tanpa mengetik ulang sandi Wi-Fi.
+
+- Kosong = server bawaan Xiaozhi.me (`https://api.tenclass.net/xiaozhi/ota/`).
+- Terisi = URL OTA milik pengguna. Nilai tersimpan ditampilkan kembali saat portal dibuka lagi.
+- Dikosongkan lalu disimpan = kembali ke server bawaan (berkas dihapus).
+- Perubahan server **tidak** mengubah Wi-Fi, dan perubahan Wi-Fi **tidak** mengubah server.
+
+Penyimpanan:
+
+- Endpoint ditulis ke `/etc/xiaozhi/server.json` (mode 0600, root, ditulis atomik oleh manajer `clova-wifi` yang berjalan sebagai root). Berkas terpisah ini sengaja dipakai agar `/etc/xiaozhi/config.json` — yang memuat Genius MCP dan Device Plane — tidak pernah ditulis ulang oleh portal.
+- Klien membaca `server.json` **setelah** `config.json`. Bila ada, `ota_url` dari berkas itu dipakai dan `WSURL` dari `config.json` diabaikan, supaya `ws_url` lama tidak menyematkan perangkat ke server sebelumnya.
+- Identitas perangkat (`/etc/xiaozhi/device_id`, `client-id`) tidak pernah disentuh. Saat server berganti, `/tmp/xiaozhi-activation.json` yang sudah basi dihapus; klien lalu OTA ulang ke server baru dan menampilkan kode aktivasi baru bila server itu belum mengenal perangkat.
+
+Validasi:
+
+- Diperiksa **secara sintaksis** saja saat portal aktif: skema `http`/`https`, host wajib ada, tanpa kredensial di URL, tanpa `#`, panjang ≤ 200, hanya karakter ASCII tercetak. Uji endpoint sungguhan baru bisa dilakukan setelah perangkat tersambung sebagai STA.
+- `https://` selalu dipakai dengan verifikasi sertifikat penuh. `http://` hanya diizinkan untuk host loopback, privat, atau link-local (server sendiri di LAN); `http://` ke host publik ditolak agar token aktivasi tidak dikirim terbuka.
+- `loadClovaConfig` di klien mengulang pemeriksaan yang sama sebelum memakai berkas.
+
 ## Bunyi startup
 
 Perangkat ini memutar `startup_chime_and_welcome.pcm` dari dalam klien Go (sekali per cold boot, penanda di tmpfs). Supervisor **tidak** lagi memutar `startup.wav` sendiri, supaya bunyi tidak dobel. Aset vendor `kr/b_bootUp.mp3` (SHA256 `72386d6d861409e1f10cd8a7519de14298edc51fbb3014da2910052b2f710941`) tetap tersedia lewat `--startup-chime` untuk build lain.
@@ -45,5 +66,7 @@ Sebelum rollout, uji dua HP, DHCP/DNS captive, koneksi ulang setelah sandi salah
 ## Diagnosis cepat
 
 - **"Sesi portal tidak valid" di HP.** Periksa `Sec-Fetch-Site`/`Origin` yang dikirim HP. Hanya origin asing eksplisit yang boleh ditolak; `Origin: null` dan `Sec-Fetch-Site: cross-site` harus diterima. `go test -run TestPortalAcceptsAndroidCaptivePortalPost ./cmd/clova-wifi` menutup regresi ini.
+- **Server OTA ditolak.** Pesan galat menyebut alasannya. `http://` ke host publik memang ditolak; pakai `https://`. `go test -run 'TestServerURL|TestServerConfig|TestPortalSavesServer|TestPortalRejectsUnusable' ./cmd/clova-wifi` menutup regresi ini.
+- **Perangkat tetap menyambung ke server lama.** Periksa `/etc/xiaozhi/server.json` dan baris `[OTA] Menghubungi …` di log klien. Bila `server.json` ada, `ws_url` di `config.json` sengaja diabaikan.
 - **Panduan suara terdengar seperti chipmunk.** Format WAV salah. Jalankan `clova-wifi check`; ia menolak apa pun yang bukan 48 kHz stereo 16-bit. Ukur juga durasi putar: `start.wav` harus ≈8,6 detik, bukan ≈5,2 detik.
 - **Kandidat gagal padahal sandi benar.** Lihat `/tmp/clova-wifi.log`; baris `station test failed (wpa_state=…)` memuat ringkasan supplicant. Bandingkan blok `network={…}` dengan `wpa_clova.conf` yang sudah terbukti (`key_mgmt=WPA-PSK`, tanpa `proto`/`pairwise`).
