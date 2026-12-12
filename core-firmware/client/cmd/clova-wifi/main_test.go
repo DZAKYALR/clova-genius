@@ -309,3 +309,50 @@ func TestSessionRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestHotspotIsOpen(t *testing.T) {
+	config := hostapdConfig("/tmp/clova-wifi", apSession{ssid: "Clova-Setup-0042"})
+	if strings.Contains(config, "wpa") || strings.Contains(config, "passphrase") {
+		t.Fatalf("provisioning AP must be open, got:\n%s", config)
+	}
+	for _, want := range []string{
+		"ssid=Clova-Setup-0042", "auth_algs=1", "ignore_broadcast_ssid=0", "max_num_sta=1",
+	} {
+		if !strings.Contains(config, want) {
+			t.Fatalf("hostapd config missing %q:\n%s", want, config)
+		}
+	}
+}
+
+func TestAPSessionName(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		session, err := newAPSession()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(session.ssid) != len("Clova-Setup-0000") || !strings.HasPrefix(session.ssid, "Clova-Setup-") {
+			t.Fatalf("unexpected hotspot name %q", session.ssid)
+		}
+		for _, digit := range strings.TrimPrefix(session.ssid, "Clova-Setup-") {
+			if digit < '0' || digit > '9' {
+				t.Fatalf("hotspot name is not four digits: %q", session.ssid)
+			}
+		}
+	}
+}
+
+func TestParseScanSortsBySignal(t *testing.T) {
+	raw := []byte("aa:aa:aa:aa:aa:aa\t2437\t-88\t[WPA2-PSK-CCMP][ESS]\tFar\n" +
+		"bb:bb:bb:bb:bb:bb\t2412\t-41\t[WPA2-PSK-CCMP][ESS]\tNear\n" +
+		"cc:cc:cc:cc:cc:cc\t2462\t-63\t[ESS]\tMiddle\n")
+	aps := parseScan(raw)
+	if len(aps) != 3 {
+		t.Fatalf("expected 3 access points, got %d", len(aps))
+	}
+	if aps[0].Name != "Near" || aps[1].Name != "Middle" || aps[2].Name != "Far" {
+		t.Fatalf("scan results are not strongest-first: %v", aps)
+	}
+	if aps[1].Mode != "Terbuka" || aps[0].Mode != "WPA2" {
+		t.Fatalf("security labels wrong: %v", aps)
+	}
+}

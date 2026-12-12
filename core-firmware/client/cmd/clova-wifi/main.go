@@ -207,7 +207,7 @@ func main() {
 			}
 		}
 		for _, clip := range []string{"start", "retry", "testing", "saved", "timeout", "cancel", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"} {
-			info, err := os.Stat(filepath.Join("/opt/clova-wifi/voice", clip+".wav"))
+			info, err := os.Stat(filepath.Join(voiceDir(), clip+".wav"))
 			if err != nil || !info.Mode().IsRegular() || info.Size() <= 44 {
 				log.Fatal("required offline voice prompt missing: ", clip)
 			}

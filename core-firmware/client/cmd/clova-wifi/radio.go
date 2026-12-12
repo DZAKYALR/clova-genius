@@ -479,10 +479,17 @@ func newAPSession() (apSession, error) {
 	return apSession{fmt.Sprintf("Clova-Setup-%04d", n.Int64())}, nil
 }
 
+func voiceDir() string {
+	if dir := os.Getenv("CLOVA_WIFI_VOICE"); dir != "" {
+		return dir
+	}
+	return "/opt/clova-wifi/voice"
+}
+
 func (r *radio) voice(ctx context.Context, clips ...string) {
 	var paths []string
 	for _, clip := range clips {
-		paths = append(paths, filepath.Join("/opt/clova-wifi/voice", clip+".wav"))
+		paths = append(paths, filepath.Join(voiceDir(), clip+".wav"))
 	}
 	ledCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
@@ -516,6 +523,11 @@ func blueBlink(ctx context.Context) func() {
 	return func() { close(stop); <-done }
 }
 
+func hostapdConfig(dir string, session apSession) string {
+	// Open (no password) AP so the phone only has to pick the SSID.
+	return fmt.Sprintf("interface=%s\ndriver=nl80211\nssid=%s\nhw_mode=g\nchannel=6\nauth_algs=1\nignore_broadcast_ssid=0\nap_isolate=1\nmax_num_sta=1\nctrl_interface=%s\n", device, session.ssid, filepath.Join(dir, "hostapd"))
+}
+
 func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoint, announce bool) (credentials, error) {
 	if err := r.awaitClient(ctx); err != nil {
 		return credentials{}, err
@@ -532,8 +544,7 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 		return credentials{}, err
 	}
 	defer r.clearIPv4(context.Background())
-	// Open (no password) AP so the phone only has to pick the SSID.
-	config := fmt.Sprintf("interface=%s\ndriver=nl80211\nssid=%s\nhw_mode=g\nchannel=6\nauth_algs=1\nignore_broadcast_ssid=0\nap_isolate=1\nmax_num_sta=1\nctrl_interface=%s\n", device, session.ssid, filepath.Join(r.dir, "hostapd"))
+	config := hostapdConfig(r.dir, session)
 	configPath := filepath.Join(r.dir, "hostapd.conf")
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
 		return credentials{}, err
