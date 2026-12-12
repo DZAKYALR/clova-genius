@@ -134,18 +134,24 @@ ada di paket, bukan dari ingatan:
 - susunan berkas tepat (tidak ada berkas nyasar atau hilang);
 - installer benar-benar PE64, menuliskan v1.1 dan tidak pernah v1.0, mencari
   rootfs lewat pola, dan hash-nya persis build yang memisahkan sesi RAM sehat dari
-  temuan ECC NAND, menemukan laporan audit di dalam akar folder backup, dan
-  membandingkan kerusakan tanpa ikut tersandung tata letak UBIFS
-  (SHA256 `1fac6e354c0b83fb52aa4107c8081d46554df06168fea22d23995d843f0d78d5`).
-  Empat pemeriksaan berdiri sendiri: hash binary, string yang hanya ada di build
+  temuan ECC NAND, menemukan laporan audit di dalam akar folder backup,
+  membandingkan kerusakan tanpa ikut tersandung tata letak UBIFS, dan menambatkan
+  backup ke unit ini lewat partisi identitas `mtd2`/`nv_ro` yang dapat
+  direproduksi — bukan dump bootloader `mtd0` yang area environment-nya kadang
+  terbaca `0xFF`
+  (SHA256 `464a8a5aff3c891312e6ec01083ebbc0189c2e7a443c62676ab68f040c7f578a`).
+  Lima pemeriksaan berdiri sendiri: hash binary, string yang hanya ada di build
   yang diperbaiki (`RAM/USB siap`, `Temuan ECC ini berasal dari isi NAND`, dan
   tidak adanya `RAM Boot Only gagal`), petunjuk penyediaan pembanding ECC
-  (`Folder Backup / Restore`, `Backup Only`, `nand-audit.txt`), dan penegasan
+  (`Folder Backup / Restore`, `Backup Only`, `nand-audit.txt`), penegasan
   bahwa yang dibandingkan hanya bukti kerusakan
-  (`Yang dibandingkan hanya bukti kerusakan blok`) — sehingga installer lama yang
-  melaporkan sesi RAM sehat sebagai gagal, yang memblokir setiap operasi tulis
-  tanpa jalan keluar, atau yang menolak backup sah hanya karena konfigurasi sudah
-  ditulis, tidak bisa terkirim lagi;
+  (`Yang dibandingkan hanya bukti kerusakan blok`), dan penegasan bahwa penanda
+  identitas perangkat memakai `/dev/mtd2ro` serta tidak lagi memakai kalimat lama
+  `dump mtd0 di manifest tidak cocok dengan bootloader perangkat ini` — sehingga
+  installer lama yang melaporkan sesi RAM sehat sebagai gagal, yang memblokir
+  setiap operasi tulis tanpa jalan keluar, yang menolak backup sah hanya karena
+  konfigurasi sudah ditulis, atau yang menyebut backup terverifikasi dari
+  perangkat itu sendiri sebagai milik perangkat lain, tidak bisa terkirim lagi;
 - `SHA256SUMS.txt` cocok dengan isi firmware yang dikirim;
 - boot chain (`dtb`, `vmlinuz`, `initrd`) identik dengan v1.0 yang sudah teruji;
 - keempat model kata pemicu hash-nya persis sama dengan yang terbukti bekerja di
@@ -164,5 +170,6 @@ diuji dengan sengaja merusak paket (cutoff dikembalikan ke 0.97, installer diber
 label v1.0, satu berkas pribadi diselipkan, manager Wi-Fi versi lama dipasang
 kembali, installer lama yang melaporkan sesi RAM sehat sebagai gagal dipasang
 kembali, installer yang memblokir setiap operasi tulis tanpa jalan keluar dipasang
-kembali, dan installer yang menolak backup sah setelah konfigurasi ditulis
-dipasang kembali) dan ketujuhnya tertangkap.
+kembali, installer yang menolak backup sah setelah konfigurasi ditulis dipasang
+kembali, dan installer yang menambatkan identitas ke dump `mtd0` dipasang kembali)
+dan kedelapannya tertangkap.

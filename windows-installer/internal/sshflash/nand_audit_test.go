@@ -18,11 +18,12 @@ func TestHistoricalECCOnlyClassifiesReadOnlyResult(t *testing.T) {
 		"MTD1_UBI_SCAN good_ec=895 good_vid=686 empty_ec=0 ec_ecc_err=1 ecc_failed_before=4 ecc_failed_after=8 ecc_corrected_delta=0\nNAND_AUDIT_RO_OK\n"
 
 	folder := t.TempDir()
-	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("bootloader fixture")))
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("identity fixture")))
 	for name, value := range map[string]string{
 		"nand-audit.txt": oldReport,
-		"mtd0-ecc.bin":   "bootloader fixture",
-		"SHA256SUMS.txt": digest + "  mtd0-ecc.bin\n",
+		"mtd2-ecc.bin":   "identity fixture",
+		"mtd0-ecc.bin":   "identity fixture",
+		"SHA256SUMS.txt": digest + "  mtd2-ecc.bin\n" + digest + "  mtd0-ecc.bin\n",
 	} {
 		if err := os.WriteFile(filepath.Join(folder, name), []byte(value), 0600); err != nil {
 			t.Fatal(err)
@@ -34,7 +35,7 @@ func TestHistoricalECCOnlyClassifiesReadOnlyResult(t *testing.T) {
 		historical               bool
 	}{
 		{"same block with session counters reset", current, digest, true},
-		{"different boot partition", current, strings.Repeat("0", 64), false},
+		{"different device", current, strings.Repeat("0", 64), false},
 		{"different block", strings.ReplaceAll(current, "block=414", "block=415"), digest, false},
 		{"additional failures", strings.ReplaceAll(current, "ecc_failed_after=8", "ecc_failed_after=9"), digest, false},
 	} {
@@ -45,7 +46,7 @@ func TestHistoricalECCOnlyClassifiesReadOnlyResult(t *testing.T) {
 				if cmd == "/tmp/clova-nand-tool audit" {
 					return []byte(tc.report), nil, 0, nil
 				}
-				if strings.Contains(cmd, "dump-ecc /dev/mtd0ro") {
+				if strings.Contains(cmd, "dump-ecc /dev/mtd2ro") || strings.Contains(cmd, "dump-ecc /dev/mtd0ro") {
 					return []byte(tc.liveDigest + "  -\n"), nil, 0, nil
 				}
 				return original(cmd)
@@ -93,14 +94,18 @@ const afterConfigureOnlyReport = "MTD1_EC_ECC_ERR block=414 offset=0x033c0000 r=
 	"MTD1_UBI_SCAN good_ec=894 good_vid=701 empty_ec=1 ec_ecc_err=1 ecc_failed_before=8 ecc_failed_after=12 ecc_corrected_delta=0\nNAND_AUDIT_RO_OK\n"
 
 // mockNANDAuditAndBootloader makes the client report the given mtd1 scan and
-// answer the live bootloader digest read used to tie a backup to this device.
+// answer the live identity-partition reads used to tie a backup to this device.
+//
+// Both the identity partition (mtd2/nv_ro) and the legacy bootloader pin
+// (mtd0/bootloader_boot_ro) are answered, so a test can choose which one a
+// fixture pins without having to know which is consulted first.
 func mockNANDAuditAndBootloader(c *Client, report, liveDigest string) {
 	original := c.runDetailedHook
 	c.runDetailedHook = func(cmd string) ([]byte, []byte, int, error) {
 		switch {
 		case cmd == "/tmp/clova-nand-tool audit":
 			return []byte(report), nil, 0, nil
-		case strings.Contains(cmd, "dump-ecc /dev/mtd0ro"):
+		case strings.Contains(cmd, "dump-ecc /dev/mtd2ro"), strings.Contains(cmd, "dump-ecc /dev/mtd0ro"):
 			return []byte(liveDigest + "  -\n"), nil, 0, nil
 		}
 		return original(cmd)
@@ -108,24 +113,89 @@ func mockNANDAuditAndBootloader(c *Client, report, liveDigest string) {
 }
 
 // writeFullBackupFixture lays out the folder a full backup produces, as far as
-// the ECC comparison is concerned: the audit report, the bootloader dump the
+// the ECC comparison is concerned: the audit report, the identity dumps the
 // manifest pins, and the manifest itself.
+//
+// The identity partition (mtd2/nv_ro) and the legacy bootloader pin (mtd0) both
+// carry the same content, which is what a full backup of one device looks like
+// when neither partition is marginal.
 func writeFullBackupFixture(t *testing.T, dir, report, content string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(content)))
+	var sums strings.Builder
 	for name, value := range map[string]string{
 		"nand-audit.txt": report,
+		"mtd2-ecc.bin":   content,
 		"mtd0-ecc.bin":   content,
-		"SHA256SUMS.txt": digest + "  mtd0-ecc.bin\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0600); err != nil {
 			t.Fatal(err)
 		}
+		if name != "nand-audit.txt" {
+			sums.WriteString(digest + "  " + name + "\n")
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS.txt"), []byte(sums.String()), 0600); err != nil {
+		t.Fatal(err)
 	}
 	return digest
+}
+
+// writeIdentityBackupFixture writes a backup whose identity dump is pinned to
+// identity and whose legacy bootloader dump is pinned to bootloader. That is the
+// shape of a real backup of a device whose bootloader partition reads
+// marginally: the identity partition is stable, the bootloader digest is not.
+func writeIdentityBackupFixture(t *testing.T, dir, report, identity, bootloader string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	identityDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))
+	bootloaderDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(bootloader)))
+	var sums strings.Builder
+	for name, value := range map[string]string{
+		"nand-audit.txt": report,
+		"mtd2-ecc.bin":   identity,
+		"mtd0-ecc.bin":   bootloader,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		switch name {
+		case "mtd2-ecc.bin":
+			sums.WriteString(identityDigest + "  " + name + "\n")
+		case "mtd0-ecc.bin":
+			sums.WriteString(bootloaderDigest + "  " + name + "\n")
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS.txt"), []byte(sums.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return identityDigest
+}
+
+// mockLiveIdentityReads answers the identity-partition read with a scripted
+// sequence of digests, one per attempt, so a marginal read can be reproduced.
+func mockLiveIdentityReads(c *Client, report string, digests []string) {
+	original := c.runDetailedHook
+	attempt := 0
+	c.runDetailedHook = func(cmd string) ([]byte, []byte, int, error) {
+		switch {
+		case cmd == "/tmp/clova-nand-tool audit":
+			return []byte(report), nil, 0, nil
+		case strings.Contains(cmd, "dump-ecc /dev/mtd2ro"), strings.Contains(cmd, "dump-ecc /dev/mtd0ro"):
+			digest := digests[len(digests)-1]
+			if attempt < len(digests) {
+				digest = digests[attempt]
+			}
+			attempt++
+			return []byte(digest + "  -\n"), nil, 0, nil
+		}
+		return original(cmd)
+	}
 }
 
 // The operator picks the backup ROOT in the GUI, and every backup the installer
@@ -515,6 +585,165 @@ func TestRAMDiagnosticAndWriteGateAgreeOnEveryFixture(t *testing.T) {
 					ramCalledUnproven, !tc.historical, ramAudit.ProofReason)
 			}
 		})
+	}
+}
+
+// --- The device tie -----------------------------------------------------------
+//
+// A backup only proves something about the unit it came from, so the manifest
+// pins a partition and the live device must still read back identically. Which
+// partition that is matters: the bootloader dump is not reproducible, the
+// identity partition is.
+
+// The round-5 failure on real hardware. Two full backups of ONE device pin the
+// same identity partition (mtd2/nv_ro, byte-identical across both: 092e97fc…)
+// but different bootloader dumps, because mtd0 carries the U-Boot environment
+// area and those pages read marginally — one backup recorded the environment
+// (`Board_id=3`, ecc_failed=0), the next read the same never-written pages back
+// as all-0xFF (ecc_failed=64). Both backups record identical damage, so both must
+// clear the gate. Pinning mtd0 is what made the second look like a foreign backup.
+func TestECCGateAcceptsTwoBackupsOfOneDeviceWhoseBootloaderDumpsDiffer(t *testing.T) {
+	root := t.TempDir()
+	const identity = "nv_ro fixture: dev_serial_num=61533322"
+	writeIdentityBackupFixture(t, filepath.Join(root, "clova-full-backup-20261212-155231"),
+		liveECCReport, identity, "bootloader environment read clean (ecc_failed=0)")
+	writeIdentityBackupFixture(t, filepath.Join(root, "clova-full-backup-20261212-162605"),
+		liveECCReport, identity, "bootloader environment read as 0xFF (ecc_failed=64)")
+
+	c, _ := makeMockVerifiedClient(t, "")
+	mockNANDAuditAndBootloader(c, liveECCReport, fmt.Sprintf("%x", sha256.Sum256([]byte(identity))))
+
+	if err := c.CheckNANDWriteHealth(nil, root); err != nil {
+		t.Fatalf("both backups of this one device must clear the gate: %v", err)
+	}
+}
+
+// The tie must still separate devices: a backup of another unit records the same
+// damage but a different identity partition, so it proves nothing about this one.
+func TestECCGateRefusesABackupFromAnotherDeviceByItsIdentityPartition(t *testing.T) {
+	root := t.TempDir()
+	writeIdentityBackupFixture(t, filepath.Join(root, "clova-full-backup-20261212-101010"),
+		liveECCReport, "nv_ro fixture: dev_serial_num=61207986", "bootloader fixture")
+
+	observed := fmt.Sprintf("%x", sha256.Sum256([]byte("nv_ro fixture: dev_serial_num=61533322")))
+	c, _ := makeMockVerifiedClient(t, "")
+	mockNANDAuditAndBootloader(c, liveECCReport, observed)
+
+	var auditErr *NANDAuditError
+	err := c.CheckNANDWriteHealth(nil, root)
+	if !errors.As(err, &auditErr) {
+		t.Fatalf("a backup of another unit must not clear the gate: %v", err)
+	}
+	if !strings.Contains(auditErr.ProofReason, "perangkat lain") {
+		t.Fatalf("the refusal must say the backup is another device's, got: %s", auditErr.ProofReason)
+	}
+	if !strings.Contains(auditErr.ProofReason, "mtd2-ecc.bin") {
+		t.Fatalf("the refusal must name the partition that did not match, got: %s", auditErr.ProofReason)
+	}
+	if !strings.Contains(auditErr.ProofReason, observed[:16]) {
+		t.Fatalf("the refusal must quote the digest it actually read, got: %s", auditErr.ProofReason)
+	}
+}
+
+// A backup that pins only the legacy bootloader dump — one written before the
+// identity pin existed — must keep working through the fallback.
+func TestECCBaselineStillWorksForABackupThatOnlyPinsTheBootloader(t *testing.T) {
+	folder := t.TempDir()
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("bootloader fixture")))
+	for name, value := range map[string]string{
+		"nand-audit.txt": liveECCReport,
+		"mtd0-ecc.bin":   "bootloader fixture",
+		"SHA256SUMS.txt": digest + "  mtd0-ecc.bin\n",
+	} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	c, _ := makeMockVerifiedClient(t, "")
+	mockNANDAuditAndBootloader(c, liveECCReport, digest)
+
+	if err := c.CheckNANDWriteHealth(nil, folder); err != nil {
+		t.Fatalf("a legacy backup pinned to the bootloader must still clear the gate: %v", err)
+	}
+}
+
+// A marginal identity read must not be mistaken for a different device: the
+// partition is read more than once and a match on any attempt is a match.
+func TestECCGateRetriesAMarginalIdentityRead(t *testing.T) {
+	root := t.TempDir()
+	const identity = "nv_ro fixture: dev_serial_num=61533322"
+	digest := writeFullBackupFixture(t, filepath.Join(root, "clova-full-backup-20261212-155231"),
+		liveECCReport, identity)
+
+	c, _ := makeMockVerifiedClient(t, "")
+	mockLiveIdentityReads(c, liveECCReport, []string{
+		fmt.Sprintf("%x", sha256.Sum256([]byte("marginal read: one page came back uncorrectable"))),
+		digest,
+	})
+
+	if err := c.CheckNANDWriteHealth(nil, root); err != nil {
+		t.Fatalf("a marginal identity read must be retried, not called another device: %v", err)
+	}
+}
+
+// The retries are bounded: a device that never matches is read exactly
+// deviceIdentityReadAttempts times and then refused.
+func TestECCGateRetriesTheIdentityReadAFixedNumberOfTimes(t *testing.T) {
+	root := t.TempDir()
+	writeFullBackupFixture(t, filepath.Join(root, "clova-full-backup-20261212-155231"),
+		liveECCReport, "identity fixture")
+
+	c, _ := makeMockVerifiedClient(t, "")
+	original := c.runDetailedHook
+	reads := 0
+	c.runDetailedHook = func(cmd string) ([]byte, []byte, int, error) {
+		switch {
+		case cmd == "/tmp/clova-nand-tool audit":
+			return []byte(liveECCReport), nil, 0, nil
+		case strings.Contains(cmd, "dump-ecc /dev/mtd2ro"):
+			reads++
+			return []byte(strings.Repeat("a", 64) + "  -\n"), nil, 0, nil
+		}
+		return original(cmd)
+	}
+
+	var auditErr *NANDAuditError
+	if err := c.CheckNANDWriteHealth(nil, root); !errors.As(err, &auditErr) {
+		t.Fatalf("a device that never matches must block: %v", err)
+	}
+	if reads != deviceIdentityReadAttempts {
+		t.Fatalf("expected %d identity reads before declaring another device, got %d",
+			deviceIdentityReadAttempts, reads)
+	}
+}
+
+// A backup with no identity dump at all cannot be tied to this device, so it must
+// block rather than be trusted on its damage pattern alone.
+func TestECCGateBlocksABackupWithNoDeviceIdentityDump(t *testing.T) {
+	folder := t.TempDir()
+	const tarContent = "system tar fixture"
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(tarContent)))
+	for name, value := range map[string]string{
+		"nand-audit.txt":            liveECCReport,
+		"mtd1-system-backup.tar.gz": tarContent,
+		"SHA256SUMS.txt":            digest + "  mtd1-system-backup.tar.gz\n",
+	} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	c, _ := makeMockVerifiedClient(t, "")
+	mockNANDAuditAndBootloader(c, liveECCReport, strings.Repeat("a", 64))
+
+	var auditErr *NANDAuditError
+	err := c.CheckNANDWriteHealth(nil, folder)
+	if !errors.As(err, &auditErr) {
+		t.Fatalf("a backup with no identity dump must not clear the gate: %v", err)
+	}
+	if !strings.Contains(auditErr.ProofReason, "identitas perangkat") {
+		t.Fatalf("the refusal must say the backup carries no device identity, got: %s", auditErr.ProofReason)
 	}
 }
 

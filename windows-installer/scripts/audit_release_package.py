@@ -42,9 +42,12 @@ EXPECTED_CLOVA_WIFI = "621996736161df6762690ece1b92fdfe3fd6ace93b482709df0c2edfa
 EXPECTED_CLIENT = "b4a6797bad1a627e29ed6ea84bc5b2ed920b89b1cc5b181e03cc660c96d4bdb6"
 # The installer is fixed in place, so its digest is the only thing that
 # distinguishes the build that separates a healthy RAM session from a NAND ECC
-# finding, and that finds the audit report inside the backup root, from the ones
-# that reported "RAM Boot Only gagal" or blocked every write.
-EXPECTED_INSTALLER = "1fac6e354c0b83fb52aa4107c8081d46554df06168fea22d23995d843f0d78d5"
+# finding, that finds the audit report inside the backup root, that compares only
+# damage evidence, and that ties a backup to this unit by the reproducible
+# identity partition (mtd2/nv_ro) instead of the marginal bootloader dump (mtd0),
+# from the ones that reported "RAM Boot Only gagal", blocked every write, or
+# called a verified backup of this very unit a backup of another device.
+EXPECTED_INSTALLER = "464a8a5aff3c891312e6ec01083ebbc0189c2e7a443c62676ab68f040c7f578a"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",
@@ -151,6 +154,14 @@ def main(target):
           and b"nand-audit.txt" in exe)
     check("compares only damage evidence, so a configuration write cannot invalidate a backup",
           b"Yang dibandingkan hanya bukti kerusakan blok" in exe)
+    # The device tie must use the identity partition (mtd2/nv_ro), whose dump is
+    # reproducible, and never the bootloader dump (mtd0), whose U-Boot environment
+    # area reads marginally: pinning mtd0 made a verified backup of the same unit
+    # look like a backup of another device.
+    check("ties a backup to this unit by the identity partition, not the bootloader",
+          b"partisi identitas perangkat (mtd2/nv_ro" in exe
+          and b"perangkat ini; terbaca" in exe
+          and b"dump mtd0 di manifest tidak cocok dengan bootloader perangkat ini" not in exe)
 
     print("[AUDIT] firmware checksums")
     listed = {}

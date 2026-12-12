@@ -70,7 +70,10 @@ func (e *NANDAuditError) Guidance() string {
 		"penulisan ke NAND, dan bootloader serta mtd0/mtd2/mtd3 tetap tidak pernah disentuh.\n")
 	b.WriteString("Yang dibandingkan hanya bukti kerusakan blok (blok mana yang gagal membaca header EC dan berapa " +
 		"kegagalannya). Tata letak UBIFS boleh berubah karena penyimpanan konfigurasi — itu normal dan tidak " +
-		"membatalkan backup.")
+		"membatalkan backup.\n")
+	b.WriteString("Backup itu juga harus milik perangkat ini: installer membandingkan dump partisi identitas " +
+		"perangkat (mtd2/nv_ro, yang memuat nomor seri unit) dengan yang tersimpan di backup. Backup dari unit " +
+		"lain tetap ditolak.")
 	return b.String()
 }
 
@@ -141,6 +144,42 @@ const (
 	// backupManifestName is the checksum manifest that makes a backup verifiable.
 	backupManifestName = "SHA256SUMS.txt"
 )
+
+// deviceIdentityPins lists, most trustworthy first, the manifest entries a backup
+// can use to prove it came from *this* unit, with the live read-only node each
+// must still read back as.
+//
+// mtd2 (`nv_ro`) is the identity partition. It carries the unit's own
+// `dev_serial_num`, `dev_ruid` and `hobot_id`; the installer never writes it, and
+// it reads back byte-for-byte the same on every session: the two full backups of
+// one unit pin the identical dump (092e97fc…), while another unit's differs
+// (cd1d6979…), so it still separates one device from another.
+//
+// mtd0 (`bootloader_boot_ro`) is only a fallback, for backups that predate the
+// identity pin. It is the same bootloader code on every unit of this model, and
+// it carries the U-Boot environment area (blocks 24-25, 0x300000-0x340000), which
+// reads marginally: the same never-written partition came back as its real
+// contents (`Board_id=3`, `bootargs=…`) in one backup and as all-0xFF with
+// ecc_failed=64 in the next, on a partition the installer never touches. Its
+// digest is therefore not reproducible, and pinning it is what made a verified
+// backup of this very unit look like a backup of a different device.
+var deviceIdentityPins = []struct {
+	file string
+	dev  string
+}{
+	{"mtd2-ecc.bin", "/dev/mtd2ro"},
+	{"mtd0-ecc.bin", "/dev/mtd0ro"},
+}
+
+// deviceIdentityReadAttempts is how many times a live identity partition is read
+// before a backup is declared foreign.
+//
+// One NAND read is not always reproducible — a page whose cells are marginal can
+// come back corrected on one attempt and uncorrectable on the next — so a single
+// mismatch is not yet evidence of a different device. The identity partition is
+// read-only and never rewritten, so a mismatch that survives every attempt is a
+// real difference between units.
+const deviceIdentityReadAttempts = 3
 
 // historicalBackupCandidates lists the folders that may hold a verified
 // historical audit report, newest first.
@@ -277,6 +316,14 @@ func (c *Client) proveHistoricalECC(root string, current nandAudit) (string, str
 	return "", strings.Join(reasons, "; ")
 }
 
+// backupRecordsSameFault reports whether a verified backup is evidence about
+// *this* device: it must record the same physical damage as the live scan, and
+// its manifest must pin a partition this unit still reads back identically.
+//
+// The device tie uses the identity partition (mtd2/nv_ro) rather than the
+// bootloader, because the bootloader digest is not reproducible — see
+// deviceIdentityPins. Both halves stay mandatory: matching damage from another
+// unit is still refused, and this unit's damage is still compared block by block.
 func (c *Client) backupRecordsSameFault(dir string, current nandAudit) (bool, string, error) {
 	report, err := os.ReadFile(filepath.Join(dir, auditReportName))
 	if err != nil {
@@ -293,23 +340,71 @@ func (c *Client) backupRecordsSameFault(dir string, current nandAudit) (bool, st
 	if err != nil {
 		return false, "", err
 	}
-	expected, ok := verified["mtd0-ecc.bin"]
-	if !ok {
-		return false, "", fmt.Errorf("%s tidak memuat mtd0-ecc.bin", backupManifestName)
-	}
 
-	// Tie the backup to this device: the manifest pins the bootloader dump, so
-	// the live bootloader must still hash to it. Pipe failure must fail the
-	// comparison rather than hash a partial dump.
-	out, err := c.Run("set -e; set -o pipefail; /tmp/clova-nand-tool dump-ecc /dev/mtd0ro 2>/dev/null | sha256sum")
-	if err != nil {
-		return false, "", err
+	// Tie the backup to this device. A backup is only evidence about *this* unit,
+	// so the partition the manifest pins must still read back identically here.
+	for _, pin := range deviceIdentityPins {
+		expected, ok := verified[pin.file]
+		if !ok {
+			continue
+		}
+		same, observed, err := c.partitionDigestMatches(pin.dev, expected)
+		if err != nil {
+			return false, "", err
+		}
+		if same {
+			return true, "", nil
+		}
+		if len(observed) == 0 {
+			return false, "", fmt.Errorf("tidak dapat membaca %s untuk memastikan backup ini milik perangkat ini", pin.dev)
+		}
+		return false, fmt.Sprintf(
+			"backup itu milik perangkat lain (dump %s di %s tidak cocok dengan %s perangkat ini; terbaca %s)",
+			pin.file, backupManifestName, pin.dev, strings.Join(shortDigests(observed), ", ")), nil
 	}
-	actual, _, _ := strings.Cut(strings.TrimSpace(out), " ")
-	if !strings.EqualFold(actual, expected) {
-		return false, "backup itu milik perangkat lain (dump mtd0 di manifest tidak cocok dengan bootloader perangkat ini)", nil
+	return false, "", fmt.Errorf("%s tidak memuat dump partisi identitas perangkat (%s)",
+		backupManifestName, deviceIdentityPins[0].file)
+}
+
+// partitionDigestMatches reads a live read-only partition up to
+// deviceIdentityReadAttempts times and reports whether any read hashes to
+// expected, together with the distinct digests that were actually seen so a
+// refusal can quote the evidence instead of asserting it.
+//
+// The pipe is under `set -o pipefail` so a failed dump fails the comparison
+// rather than hashing a partial read.
+func (c *Client) partitionDigestMatches(dev, expected string) (bool, []string, error) {
+	cmd := fmt.Sprintf("set -e; set -o pipefail; /tmp/clova-nand-tool dump-ecc %s 2>/dev/null | sha256sum", dev)
+	var seen []string
+	for attempt := 0; attempt < deviceIdentityReadAttempts; attempt++ {
+		out, err := c.Run(cmd)
+		if err != nil {
+			return false, seen, err
+		}
+		digest, _, _ := strings.Cut(strings.TrimSpace(out), " ")
+		digest = strings.ToLower(strings.TrimSpace(digest))
+		if digest == "" {
+			continue
+		}
+		if strings.EqualFold(digest, expected) {
+			return true, seen, nil
+		}
+		if !slices.Contains(seen, digest) {
+			seen = append(seen, digest)
+		}
 	}
-	return true, "", nil
+	return false, seen, nil
+}
+
+func shortDigests(digests []string) []string {
+	short := make([]string, 0, len(digests))
+	for _, digest := range digests {
+		if len(digest) > 16 {
+			digest = digest[:16] + "…"
+		}
+		short = append(short, digest)
+	}
+	return short
 }
 
 // CheckNANDWriteHealth gates NAND-backed operations on the ECC audit.
