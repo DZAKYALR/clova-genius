@@ -2,7 +2,7 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
-## [1.1.0-dev] — 2026-12-12 (Development)
+## [1.1.0] — 2026-12-12 (Stable Release)
 
 ### Core Firmware (`core-firmware/`)
 - **Bluetooth Dewi Voice Notifications:** Bluetooth Speaker mode now speaks with the Dewi voice (Indonesian) instead of beeping — "Mode Bluetooth aktif. Ponsel dapat terhubung." on entry, "Bluetooth terhubung." / "Bluetooth terputus." on phone connect/disconnect, and "Kembali ke mode Xiaozhi." on exit. Clips are 48 kHz stereo S16LE raw PCM, loudness-matched to the Dewi welcome (−16 LUFS), embedded in the client binary.
@@ -68,6 +68,33 @@ All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional 
 - `ClovaXiaozhiInstaller.exe` — 7 556 608 B, SHA256 `464a8a5aff3c891312e6ec01083ebbc0189c2e7a443c62676ab68f040c7f578a`, byte-reproducible across repeated builds. The firmware inside this package is byte-identical to the frozen v1.1 image above; the only changes are in the installer.
 - Boot chain (`clova-128m-final.dtb`, `vmlinuz-6.12.32-current-meson64`, `initrd-clova-installer.cpio.gz`) byte-identical to the hardware-tested v1.0.
 - Device verification: the three binaries in the image (`clova-xiaozhi-v2`, `clova-wifi`, `kws_stdin`) hash-match what runs on Clova #1, and the wake word choice survived **three consecutive cold boots** (Jarvis loaded each time from `/etc/xiaozhi/wakeword.json`; removing the file returned the device to Alexa).
+
+### Physical test status (v1.1)
+
+Recorded with the build that was actually run, and stated the same whether or not the result is good. Full matrix in `docs/TEST_MATRIX.md`.
+
+- **Backup Only** — PASS. Two complete backups on Clova #2, both verifying **10/10** against their own `SHA256SUMS.txt`.
+- **Test RAM Boot Only** — PASS on build `c7e6aa80…` and later. On the first v1.1 build (`1646c4bb…`) it wrongly reported *"RAM Boot Only gagal"* for a healthy RAM session (bug 1).
+- **Configure Only** — PASS on build `c7e6aa80…`. It was blocked on `f4796832…` (bug 2).
+- **Fresh Install** — PASS on the shipped build `464a8a5a…`, owner-confirmed: *"Fresh Install v1.1 pada Clova #2 berhasil dan seluruh fungsi normal."* It was refused on `c7e6aa80…` (bug 3) and on `1fac6e35…` (bug 4).
+- **Update Firmware** — **not tested on hardware.** No `clova-checkpoint-*` folder exists anywhere, and an Update always creates one; the v1.0 release notes already warned that this mode was unverified.
+- **Restore Original** — **not tested on hardware.**
+- **Portal from a real phone** — the Android fixes were verified over real HTTP; one wake-word-switching flow remains unconfirmed because the portal listener is bound to `wlan0` and can only be reached from a phone.
+- **Clova #2** was used to test the installer only. The released rootfs is the one proven on **Clova #1**; no firmware changed after the freeze.
+
+None of the untested items was completed by reflashing a device, and none will be — the firmware is frozen and the units were left untouched.
+
+### Blueprints added in v1.1
+
+- `docs/ARCHITECTURE.md` — system map, trust boundaries, single-source-of-truth table, reproducibility recipe.
+- `docs/INSTALLER_ARCHITECTURE.md` — the six modes, the `Run()` pipeline, the NAND write path, the ECC gate in full.
+- `docs/FIRMWARE_ARCHITECTURE.md` — on-device processes, file ownership, the frozen-v1.1 boundary.
+- `docs/SAFETY_RULES.md` — every rule with the code that enforces it.
+- `docs/ECC-NAND-NOTES.md` — how to read an audit report, the Clova #2 finding, all four bugs, backup validation, and why `mtd2` is the identity anchor.
+- `docs/TEST_MATRIX.md` — what was tested, with which build, and what was not.
+- `docs/ROADMAP.md` — what v1.2 will cover (boot time, equalizer, new wake-word candidates).
+- `docs/HANDOVER-GITHUB-RELEASE.md` — the release procedure and the precondition for starting it.
+- `AGENTS.md` — the rules an agent (or a person) must follow in this repository.
 
 ## [1.0.0] — 2026-12-10 (Stable Public Release)
 

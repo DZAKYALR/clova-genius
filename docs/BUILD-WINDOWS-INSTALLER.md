@@ -1,10 +1,10 @@
-# Panduan Build: Clova Xiaozhi Edition v1.0 & Windows 64-bit Installer
+# Panduan Build: Clova Xiaozhi Edition v1.1 & Windows 64-bit Installer
 
 Dokumen ini menjelaskan cara membangun seluruh artefak dari source code secara reproducibel.
 
 ## Struktur 3 Pilar Repository
 
-- `core-firmware/` — Firmware publik **Clova Xiaozhi Edition v1.0** (Go client, Bluetooth A2DP + LADSPA EQ, microWakeWord Alexa, skrip init/LED, dan builder rootfs/initrd).
+- `core-firmware/` — Firmware publik **Clova Xiaozhi Edition v1.1** (Go client, Bluetooth A2DP + LADSPA EQ, microWakeWord Alexa/Jarvis, manager Wi-Fi + captive portal, skrip init/LED, dan builder rootfs/initrd).
 - `optional-integrations/` — Modul integrasi opsional (seperti `genius-v3/`) yang dipisahkan sepenuhnya dari firmware publik.
 - `windows-installer/` — Source code installer native Windows 10/11 64-bit GUI (`.exe`) berbasis Go murni + Win32 + WinUSB + SSH native.
 
