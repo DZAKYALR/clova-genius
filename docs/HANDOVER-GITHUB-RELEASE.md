@@ -29,7 +29,7 @@ dengan mengubah firmware — firmware v1.1 **beku**.
 
 | Berkas | Ukuran | SHA256 |
 | --- | --- | --- |
-| `Clova-Xiaozhi-v1.1-Windows-x64.zip` | 102 894 274 B | `a1a74594d57be7aa35af3f7ff2339634b0c3888e04d3c1e8a83b3d1c5bab8e30` |
+| `Clova-Xiaozhi-v1.1-Windows-x64.zip` | 102 895 007 B | `e53e1cfd0f67d9982b23deac6ef3aff15edbf77db0d27c7a8dcb2fc05c138d90` |
 | `Clova-Xiaozhi-v1.1-Windows-x64.zip.sha256` | — | berisi hash di atas |
 
 **Hanya dua aset** yang diunggah — sama seperti rilis v1.0. Isi zip (installer,
@@ -166,7 +166,7 @@ Rincian lengkap beserta buktinya ada di `RELEASE-NOTES-v1.1.md` di dalam paket.
 ### SHA-256 ZIP
 
 ```text
-a1a74594d57be7aa35af3f7ff2339634b0c3888e04d3c1e8a83b3d1c5bab8e30  Clova-Xiaozhi-v1.1-Windows-x64.zip
+e53e1cfd0f67d9982b23deac6ef3aff15edbf77db0d27c7a8dcb2fc05c138d90  Clova-Xiaozhi-v1.1-Windows-x64.zip
 ```
 ````
 
@@ -203,7 +203,7 @@ sha256sum release-staging/Clova-Xiaozhi-v1.1-Windows-x64.zip
 cat release-staging/Clova-Xiaozhi-v1.1-Windows-x64.zip.sha256
 ```
 
-Keduanya harus `a1a74594d57be7aa35af3f7ff2339634b0c3888e04d3c1e8a83b3d1c5bab8e30`.
+Keduanya harus `e53e1cfd0f67d9982b23deac6ef3aff15edbf77db0d27c7a8dcb2fc05c138d90`.
 
 ---
 

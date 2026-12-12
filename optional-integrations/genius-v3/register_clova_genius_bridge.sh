@@ -1,6 +1,7 @@
 #!/bin/bash
-# Register Clova ON+ as the 3rd device on existing Genius V3 MCP bridge (genius-v3-bridge@clova)
-# Uses official Genius V3 template unit & credential installer. Does NOT touch Minji, K10, or Mochi.
+# Register Clova ON+ as an additional device on an existing Genius V3 MCP bridge
+# (genius-v3-bridge@clova). Uses the official Genius V3 template unit & credential
+# installer. Does NOT touch any other device already registered on the bridge.
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -23,23 +24,23 @@ echo "Identitas clova-on-plus terdeteksi (disembunyikan demi keamanan)."
 
 echo ""
 echo "=== [2/4] Simpan MCP Endpoint URL Clova dari konsol xiaozhi.me (hidden, 0600) ==="
-sudo -u muse /home/muse/xiaozhi-test/v3bridge/install_credential.sh clova
+sudo -u genius /home/genius/xiaozhi-bridge/install_credential.sh clova
 
 echo ""
-echo "=== [3/4] Daftarkan clova=<MAC> di device_identity.env (tanpa mengubah Minji/K10/Mochi) ==="
-ID_FILE="/home/muse/.config/genius-v3-bridge/device_identity.env"
+echo "=== [3/4] Daftarkan clova=<MAC> di device_identity.env (tanpa mengubah perangkat lain) ==="
+ID_FILE="/home/genius/.config/genius-v3-bridge/device_identity.env"
 cp -a "$ID_FILE" "${ID_FILE}.bak.$(date +%Y%m%d%H%M%S)"
 if grep -q '^clova=' "$ID_FILE" 2>/dev/null; then
   sed -i "s/^clova=.*/clova=${CLOVA_MAC}/" "$ID_FILE"
 else
   printf "clova=%s\n" "$CLOVA_MAC" >> "$ID_FILE"
 fi
-chown muse:muse "$ID_FILE"
+chown genius:genius "$ID_FILE"
 chmod 600 "$ID_FILE"
 unset CLOVA_MAC
 
 echo ""
-echo "=== [4/4] Aktifkan genius-v3-bridge@clova (Minji & K10 tidak di-restart) ==="
+echo "=== [4/4] Aktifkan genius-v3-bridge@clova (perangkat lain tidak di-restart) ==="
 systemctl enable --now genius-v3-bridge@clova
 sleep 3
 systemctl is-active genius-v3-bridge@clova

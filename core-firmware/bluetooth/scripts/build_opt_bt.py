@@ -7,7 +7,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-BASE = Path("/home/minji/Clova-Genius/dot-audit-20261209/nfs-ramboot")
+BASE = Path(os.environ.get("CLOVA_BUILD_ROOT", "/path/to/clova-build"))
 BT_BASE = BASE / "clova-bt-build"
 DEBS_DIR = BT_BASE / "debs"
 EXTRACT_DIR = BT_BASE / "extract"

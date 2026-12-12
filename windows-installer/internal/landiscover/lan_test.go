@@ -10,11 +10,11 @@ func TestParseARPTableWindowsAndLinux(t *testing.T) {
 Interface: 192.168.1.11 --- 0x10
   Internet Address      Physical Address      Type
   192.168.1.1           00-11-22-33-44-55     dynamic
-  192.168.1.30          c0-84-7d-11-22-33     dynamic
+  192.168.1.100          c0-84-7d-11-22-33     dynamic
   192.168.1.45          c0-84-7d-aa-bb-cc     dynamic
 `
 	m := ParseARPTable(winARP)
-	if m["192.168.1.30"] != "c0:84:7d:11:22:33" {
+	if m["192.168.1.100"] != "c0:84:7d:11:22:33" {
 		t.Fatalf("failed to parse Windows ARP entry: %+v", m)
 	}
 	if m["192.168.1.45"] != "c0:84:7d:aa:bb:cc" {

@@ -243,7 +243,8 @@ func TestDTBRetryRecovers512ByteToggleShift(t *testing.T) {
 // directory was renamed for the next version.
 func realDTBPath(t *testing.T) string {
 	t.Helper()
-	matches, _ := filepath.Glob("/home/minji/Clova-Genius/release-staging/Clova-Xiaozhi-*/firmware/clova-128m-final.dtb")
+	home, _ := os.UserHomeDir()
+	matches, _ := filepath.Glob(filepath.Join(home, "Clova-Genius", "release-staging", "Clova-Xiaozhi-*", "firmware", "clova-128m-final.dtb"))
 	if len(matches) == 0 {
 		return "/nonexistent/clova-128m-final.dtb"
 	}

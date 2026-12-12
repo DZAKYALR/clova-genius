@@ -19,14 +19,14 @@ Client Xiaozhi AI (kompatibel Tenclass) khusus **NAVER Clova ON+ (`axg_s420_v03`
   - Preset EQ LADSPA terkunci di `/opt/bt/etc/alsa-bt.conf` (`clova_bt_eq.so`): **Low-Shelf 125 Hz `+9.5 dB`**, **Kick-Punch 80 Hz `+3.8 dB`**, **Treble 7.5 kHz `+1.8 dB`**, **Makeup Gain `+3.0 dB`** + subsonic HPF 45 Hz & soft-limiter.
   - Saat mode BT aktif, wake word `"Alexa"` & tombol `O` tetap aktif (otomatis `pause-audio` saat percakapan suara, lalu `resume-audio` jika tetap di mode BT, atau otomatis keluar BT jika diminta memutar musik/radio Genius).
 - **Integrasi Device Plane Opsional (`device_plane.go`):** Nonaktif secara default (mode standar `xiaozhi.me`). Jika dikonfigurasi melalui `device_plane_ws_url` di `/etc/xiaozhi/config.json`, mendukung koneksi WebSocket persisten (mis. `wss://YOUR-DEVICE-PLANE.example/device/ws`) untuk pemutaran radio/musik/playlist jarak jauh.
-  - **Media Streaming & Mixer (`ogg_media.go`):** Demuxer Ogg/Opus murni Go → `/usr/bin/opus2pcm` → **AudioMixer 2-kanal** dengan K10-style **audio ducking** (`100%` normal → `12%` saat AI bicara → `0%` pause saat mendengar/follow-up → otomatis resume ke `100%` saat selesai), mendukung musik, radio live (`?live=1`), playlist auto-advance, pause, resume, stop, next, dan alarm.
+  - **Media Streaming & Mixer (`ogg_media.go`):** Demuxer Ogg/Opus murni Go → `/usr/bin/opus2pcm` → **AudioMixer 2-kanal** dengan **audio ducking** (`100%` normal → `12%` saat AI bicara → `0%` pause saat mendengar/follow-up → otomatis resume ke `100%` saat selesai), mendukung musik, radio live (`?live=1`), playlist auto-advance, pause, resume, stop, next, dan alarm.
   - **On-Device MCP (`device_mcp.go`):** Mengekspos 7 physical tools ke Tenclass (`self.audio_speaker.set_volume`, `self.audio_speaker.adjust_volume`, `self.bluetooth.set_mode`, `self.media.pause`, `self.media.resume`, `self.media.stop`, `self.get_device_status`).
   - **Integrasi Opsional Genius V3:** Dipisahkan sepenuhnya ke `optional-integrations/genius-v3/`.
 
 ---
 
 ## Struktur Direktori Source
-Lokasi: `/home/minji/Clova-Genius/dot-audit-20261209/nfs-ramboot/clova-v2-build/`
+Lokasi: `/path/to/clova-build/clova-v2-build/`
 
 ```text
 clova-v2-build/
@@ -55,7 +55,7 @@ clova-v2-build/
 Jalankan dari direktori `clova-v2-build/src` menggunakan toolchain Go lokal:
 
 ```bash
-BASE="/home/minji/Clova-Genius/dot-audit-20261209/nfs-ramboot/clova-v2-build"
+BASE="/path/to/clova-build/clova-v2-build"
 cd "$BASE/src"
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
   GOPATH="$BASE/gopath" GOCACHE="$BASE/gocache" \
@@ -111,13 +111,13 @@ ssh $SSH_OPTS root@${CLOVA_IP} 'sync && /etc/init.d/S99xiaozhi restart'
 ## Checkpoint Stabil & Verifikasi Integritas
 
 Checkpoint versi stabil (bebas kredensial / rahasia):
-- `/home/minji/Clova-Genius/dot-audit-20261209/nfs-ramboot/checkpoints/20261210-clova-v2-tenclass-voice-stable/`
+- `/path/to/clova-build/checkpoints/20261210-clova-v2-tenclass-voice-stable/`
   - `clova-v2-stable-snapshot.tar`: snapshot `/usr/local/bin/clova-xiaozhi-v2`, `/etc/init.d/S99xiaozhi`, `/etc/init.d/S55dropbear`, `/usr/local/bin/clova-led`, `/opt/xiaozhi/sounds/{greet.raw,goodbye.raw}`
   - `main.go`, `go.mod`, `go.sum`, `capture_tenclass_tts.go`, `README-BUILD.md`
   - `SHA256SUMS.txt` (verifikasi via `sha256sum -c SHA256SUMS.txt`)
 
 Checkpoint sebelum migrasi ke `clova-xiaozhi-v2`:
-- `/home/minji/Clova-Genius/dot-audit-20261209/nfs-ramboot/checkpoints/20261210-before-v2-client/clova-before-v2.tar`
+- `/path/to/clova-build/checkpoints/20261210-before-v2-client/clova-before-v2.tar`
 
 ---
 
@@ -128,4 +128,4 @@ Checkpoint sebelum migrasi ke `clova-xiaozhi-v2`:
 2. **Rollback ke Checkpoint `clova-v2-tenclass-voice-stable`:**
    Ekstrak `clova-v2-stable-snapshot.tar` ke `/` pada Clova melalui Wi-Fi SSH, lalu `sync && /etc/init.d/S99xiaozhi restart`.
 3. **Emergency Recovery NAND Asli Pabrik (`mtd1`):**
-   Backup original terverifikasi (8/8 SHA256 OK) ada di `/home/minji/Clova-Genius/backup-original/`, dengan skrip pemulihan di `/home/minji/Clova-Genius/dot-audit-20261209/nfs-ramboot/final-nand/recover_clova_original_nand.sh` (`mtd0`, `mtd2`, `mtd3` tidak pernah dimodifikasi).
+   Backup original terverifikasi (8/8 SHA256 OK) ada di `/path/to/clova-genius/backup-original/`, dengan skrip pemulihan di `/path/to/clova-build/final-nand/recover_clova_original_nand.sh` (`mtd0`, `mtd2`, `mtd3` tidak pernah dimodifikasi).

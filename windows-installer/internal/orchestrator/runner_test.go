@@ -74,7 +74,8 @@ func TestFindRootfsRefusesAmbiguousOrMissing(t *testing.T) {
 // and the SHA256SUMS.txt the installer verifies. Checking the real artifact
 // catches a rename or a stale checksum that unit fixtures cannot.
 func TestShippedPackageFirmwareIsDiscoverable(t *testing.T) {
-	matches, _ := filepath.Glob("/home/minji/Clova-Genius/release-staging/Clova-Xiaozhi-*/firmware")
+	home, _ := os.UserHomeDir()
+	matches, _ := filepath.Glob(filepath.Join(home, "Clova-Genius", "release-staging", "Clova-Xiaozhi-*", "firmware"))
 	if len(matches) == 0 {
 		t.Skip("release package not present in this environment")
 	}

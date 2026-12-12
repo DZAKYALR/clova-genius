@@ -20,4 +20,4 @@ Firmware publik default beroperasi sepenuhnya mandiri dengan akun Xiaozhi/Tencla
    - Buka agen Xiaozhi perangkat Clova Anda -> **MCP Endpoint** -> salin token/URL endpoint MCP ke bridge server Anda (lihat contoh [`register_clova_genius_bridge.sh`](register_clova_genius_bridge.sh)).
 4. **Restart layanan Clova** (`/etc/init.d/S99xiaozhi restart`) atau reboot Clova.
 
-Setelah terhubung, Clova mendukung streaming radio/musik Ogg/Opus HTTP, playlist, barge-in/audio arbitration ala K10, kontrol volume suara, dan Bluetooth mode dari server MCP Anda.
+Setelah terhubung, Clova mendukung streaming radio/musik Ogg/Opus HTTP, playlist, barge-in/audio arbitration ala speaker pintar, kontrol volume suara, dan Bluetooth mode dari server MCP Anda.

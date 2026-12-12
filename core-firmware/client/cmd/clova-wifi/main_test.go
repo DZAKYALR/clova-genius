@@ -406,7 +406,7 @@ func TestPortalAcceptsAndroidCaptivePortalPost(t *testing.T) {
 	// Android's captive portal WebView reports the origin as "null" and marks
 	// the submit as cross-site; both used to be rejected with "Sesi portal
 	// tidak valid", which blocked every phone.
-	form := url.Values{"ssid": {"Sh@rkbet"}, "password": {"fixture-passphrase"}, "nonce": {nonce}}
+	form := url.Values{"ssid": {"Contoh-WiFi"}, "password": {"fixture-passphrase"}, "nonce": {nonce}}
 	post := httptest.NewRequest(http.MethodPost, "http://"+portalHost+"/save", strings.NewReader(form.Encode()))
 	post.RemoteAddr = "192.168.4.10:40001"
 	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -414,14 +414,14 @@ func TestPortalAcceptsAndroidCaptivePortalPost(t *testing.T) {
 	post.Header.Set("Sec-Fetch-Site", "cross-site")
 	w = httptest.NewRecorder()
 	p.ServeHTTP(w, post)
-	if w.Code != http.StatusOK || len(sent) != 1 || sent[0].SSID != "Sh@rkbet" || sent[0].Open {
+	if w.Code != http.StatusOK || len(sent) != 1 || sent[0].SSID != "Contoh-WiFi" || sent[0].Open {
 		t.Fatalf("Android captive portal post was rejected: code=%d sent=%#v", w.Code, sent)
 	}
 }
 
 func TestPortalRendersTappableNetworks(t *testing.T) {
 	p := &portal{nonce: "tap-nonce", aps: []accessPoint{
-		{Name: "Sh@rkbet", Mode: "WPA2", DBM: "-54"},
+		{Name: "Contoh-WiFi", Mode: "WPA2", DBM: "-54"},
 		{Name: "Warung Kopi", Mode: "Terbuka", DBM: "-80"},
 	}}
 	r := httptest.NewRequest(http.MethodGet, "http://"+portalHost+"/", nil)
@@ -429,7 +429,7 @@ func TestPortalRendersTappableNetworks(t *testing.T) {
 	w := httptest.NewRecorder()
 	p.ServeHTTP(w, r)
 	body := w.Body.String()
-	for _, want := range []string{`data-ssid="Sh@rkbet"`, `data-ssid="Warung Kopi"`, `data-open="1"`, `data-open="0"`, "getElementById('ssid')"} {
+	for _, want := range []string{`data-ssid="Contoh-WiFi"`, `data-ssid="Warung Kopi"`, `data-open="1"`, `data-open="0"`, "getElementById('ssid')"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("portal page is missing %q", want)
 		}
@@ -497,7 +497,7 @@ func TestProfilePSKMatchesTheStandardVector(t *testing.T) {
 
 func TestSupplicantUsesTheProvenKeyManagement(t *testing.T) {
 	var buf bytes.Buffer
-	stored := encodeProfile(credentials{SSID: "Sh@rkbet", Password: "fixture-passphrase"})
+	stored := encodeProfile(credentials{SSID: "Contoh-WiFi", Password: "fixture-passphrase"})
 	if err := writeSupplicant(&buf, nil, "/tmp/wpa", []profile{stored}); err != nil {
 		t.Fatal(err)
 	}
@@ -543,8 +543,8 @@ func TestServerURLIsValidatedBeforeItIsStored(t *testing.T) {
 		"   ",
 		"https://api.tenclass.net/xiaozhi/ota/",
 		"https://xiaozhi.example.com/ota",
-		"https://192.168.1.30:8443/xiaozhi/ota/",
-		"http://192.168.1.30:8003/xiaozhi/ota/",
+		"https://192.168.1.100:8443/xiaozhi/ota/",
+		"http://192.168.1.100:8003/xiaozhi/ota/",
 		"http://10.0.0.5/ota",
 		"http://127.0.0.1:8989/xiaozhi/ota/",
 		"http://localhost:8989/xiaozhi/ota/",
@@ -631,7 +631,7 @@ func TestPortalSavesServerWithoutTouchingWiFi(t *testing.T) {
 	defer replyWrite.Close()
 	var sent []credentials
 	p := &portal{
-		nonce: nonce, aps: []accessPoint{{Name: "Sh@rkbet", Mode: "WPA2", DBM: "-54"}},
+		nonce: nonce, aps: []accessPoint{{Name: "Contoh-WiFi", Mode: "WPA2", DBM: "-54"}},
 		server: "", reply: bufio.NewReader(replyRead),
 		submit: func(c credentials) error {
 			sent = append(sent, c)
@@ -812,7 +812,7 @@ func TestPortalSavesWakeWordWithoutTouchingWiFi(t *testing.T) {
 	defer replyWrite.Close()
 	var sent []credentials
 	p := &portal{
-		nonce: nonce, aps: []accessPoint{{Name: "Sh@rkbet", Mode: "WPA2", DBM: "-54"}},
+		nonce: nonce, aps: []accessPoint{{Name: "Contoh-WiFi", Mode: "WPA2", DBM: "-54"}},
 		wake: "", reply: bufio.NewReader(replyRead),
 		submit: func(c credentials) error {
 			sent = append(sent, c)

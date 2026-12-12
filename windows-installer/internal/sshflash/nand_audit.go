@@ -152,8 +152,8 @@ const (
 // mtd2 (`nv_ro`) is the identity partition. It carries the unit's own
 // `dev_serial_num`, `dev_ruid` and `hobot_id`; the installer never writes it, and
 // it reads back byte-for-byte the same on every session: the two full backups of
-// one unit pin the identical dump (092e97fc…), while another unit's differs
-// (cd1d6979…), so it still separates one device from another.
+// one unit pin the identical dump (5e6f7a8b…), while another unit's differs
+// (1a2b3c4d…), so it still separates one device from another.
 //
 // mtd0 (`bootloader_boot_ro`) is only a fallback, for backups that predate the
 // identity pin. It is the same bootloader code on every unit of this model, and

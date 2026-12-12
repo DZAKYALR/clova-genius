@@ -596,7 +596,7 @@ func TestRAMDiagnosticAndWriteGateAgreeOnEveryFixture(t *testing.T) {
 // identity partition is.
 
 // The round-5 failure on real hardware. Two full backups of ONE device pin the
-// same identity partition (mtd2/nv_ro, byte-identical across both: 092e97fc…)
+// same identity partition (mtd2/nv_ro, byte-identical across both: 5e6f7a8b…)
 // but different bootloader dumps, because mtd0 carries the U-Boot environment
 // area and those pages read marginally — one backup recorded the environment
 // (`Board_id=3`, ecc_failed=0), the next read the same never-written pages back
@@ -604,7 +604,7 @@ func TestRAMDiagnosticAndWriteGateAgreeOnEveryFixture(t *testing.T) {
 // clear the gate. Pinning mtd0 is what made the second look like a foreign backup.
 func TestECCGateAcceptsTwoBackupsOfOneDeviceWhoseBootloaderDumpsDiffer(t *testing.T) {
 	root := t.TempDir()
-	const identity = "nv_ro fixture: dev_serial_num=61533322"
+	const identity = "nv_ro fixture: dev_serial_num=20000002"
 	writeIdentityBackupFixture(t, filepath.Join(root, "clova-full-backup-20261212-155231"),
 		liveECCReport, identity, "bootloader environment read clean (ecc_failed=0)")
 	writeIdentityBackupFixture(t, filepath.Join(root, "clova-full-backup-20261212-162605"),
@@ -623,9 +623,9 @@ func TestECCGateAcceptsTwoBackupsOfOneDeviceWhoseBootloaderDumpsDiffer(t *testin
 func TestECCGateRefusesABackupFromAnotherDeviceByItsIdentityPartition(t *testing.T) {
 	root := t.TempDir()
 	writeIdentityBackupFixture(t, filepath.Join(root, "clova-full-backup-20261212-101010"),
-		liveECCReport, "nv_ro fixture: dev_serial_num=61207986", "bootloader fixture")
+		liveECCReport, "nv_ro fixture: dev_serial_num=10000001", "bootloader fixture")
 
-	observed := fmt.Sprintf("%x", sha256.Sum256([]byte("nv_ro fixture: dev_serial_num=61533322")))
+	observed := fmt.Sprintf("%x", sha256.Sum256([]byte("nv_ro fixture: dev_serial_num=20000002")))
 	c, _ := makeMockVerifiedClient(t, "")
 	mockNANDAuditAndBootloader(c, liveECCReport, observed)
 
@@ -672,7 +672,7 @@ func TestECCBaselineStillWorksForABackupThatOnlyPinsTheBootloader(t *testing.T) 
 // partition is read more than once and a match on any attempt is a match.
 func TestECCGateRetriesAMarginalIdentityRead(t *testing.T) {
 	root := t.TempDir()
-	const identity = "nv_ro fixture: dev_serial_num=61533322"
+	const identity = "nv_ro fixture: dev_serial_num=20000002"
 	digest := writeFullBackupFixture(t, filepath.Join(root, "clova-full-backup-20261212-155231"),
 		liveECCReport, identity)
 

@@ -14,7 +14,7 @@ Firmware **Clova Xiaozhi Edition v1.1** dan **Native Windows 10/11 64-bit GUI In
 - **Provisioning Wi-Fi lewat Captive Portal (v1.1)**: Tahan Mute lima detik membuka hotspot **`Clova-Setup-xxxx`** (tanpa sandi) dengan portal di `192.168.4.1`. Portal juga bisa mengubah **Server OTA** dan **kata pemicu** tanpa mengetik ulang sandi Wi-Fi dan tanpa aktivasi ulang.
 - **Pilihan Kata Pemicu Alexa / Jarvis (v1.1)**: Dipilih dari portal **maupun** dari installer, memakai engine `microWakeWord` yang sudah ada di perangkat — tanpa flash ulang. Hanya **satu** model dimuat pada satu waktu; Alexa tetap menjadi bawaan.
 - **Suara Dewi (v1.1)**: Notifikasi Bluetooth (masuk/keluar mode, ponsel terhubung/terputus) diucapkan dengan suara Dewi, bukan bip. Ditambah **chime startup + sapaan** *"Selamat datang. Perangkat siap digunakan."* dan 16 prompt portal berbahasa Indonesia.
-- **Percakapan Natural**: On-demand WebSocket (tanpa idle drop/beep berkala), sapaan awal (`greet.raw`) & penutup (`goodbye.raw`) tersinkron dengan volume utama, follow-up conversation, barge-in, dan audio arbitration ala K10.
+- **Percakapan Natural**: On-demand WebSocket (tanpa idle drop/beep berkala), sapaan awal (`greet.raw`) & penutup (`goodbye.raw`) tersinkron dengan volume utama, follow-up conversation, barge-in, dan audio arbitration ala speaker pintar.
 - **LED RGB & 4+1 Tombol Fisik**:
   - `O` (tekan): Wake / barge-in; `O` (double-click): Stop media permanen + langsung listening.
   - `+` / `-`: Volume naik / turun (sinkron untuk suara AI, media, dan Bluetooth).

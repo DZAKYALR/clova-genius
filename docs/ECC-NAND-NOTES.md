@@ -186,9 +186,9 @@ Namun hash-hashnya:
 
 | Berkas | `…-155231` (Backup Only) | `…-162605` (setelah Configure Only + reboot) | |
 | --- | --- | --- | --- |
-| `mtd0-ecc.bin` | `202a7176…` | `b6759186…` | **BEDA** |
+| `mtd0-ecc.bin` | `9c0d1e2f…` | `3a4b5c6d…` | **BEDA** |
 | `mtd1-ecc.bin` | `40776f86…` | `4eed529d…` | beda (UBIFS bergeser — normal) |
-| `mtd2-ecc.bin` | `092e97fc…` | `092e97fc…` | **SAMA** |
+| `mtd2-ecc.bin` | `5e6f7a8b…` | `5e6f7a8b…` | **SAMA** |
 | `mtd3-ecc.bin` | `b51f878a…` | `3a705699…` | **BEDA** |
 | `MTD0 … ecc_failed=` | 0 | **64** | |
 | `MTD1_EC_ECC_ERR` | blok 414, `failed_delta=4` | blok 414, `failed_delta=4` | **SAMA** |
@@ -227,16 +227,16 @@ pembacaan NAND tidak selalu dapat direproduksi**. `cmd_dump_ecc` memang menulis
 
 | Sifat yang dibutuhkan | `mtd2` (`nv_ro`) | `mtd0` (`bootloader_boot_ro`) |
 | --- | --- | --- |
-| stabil antar sesi di satu unit | **ya** — `092e97fc…` di kedua backup | **tidak** — `202a7176…` vs `b6759186…` |
-| membedakan unit | **ya** — Clova #1 `cd1d6979…` vs Clova #2 `092e97fc…` | tidak: kode bootloader sama di semua unit model ini |
+| stabil antar sesi di satu unit | **ya** — `5e6f7a8b…` di kedua backup | **tidak** — `9c0d1e2f…` vs `3a4b5c6d…` |
+| membedakan unit | **ya** — Clova #1 `1a2b3c4d…` vs Clova #2 `5e6f7a8b…` | tidak: kode bootloader sama di semua unit model ini |
 | tidak pernah ditulis installer | ya | ya |
 | ukuran | 1 MiB (8 blok) | 20 MiB (160 blok) |
 
 `mtd2` memuat identitas unit yang sebenarnya:
 
 ```
-Clova #2: dev_serial_num=61533322  dev_ruid=35jhojpWwB7mBb623P7qkfrAk2QqrSKzgntagntagn  dev_model_name=NL-S300KRL
-Clova #1: dev_serial_num=61207986  dev_ruid=35jhgq2HmDxgDyPHwxFha7DVo6fU1m2Qnuahnuahnu  dev_model_name=NL-S300KRL
+Clova #2: dev_serial_num=20000002  dev_ruid=DUMMY-RUID-CLOVA2  dev_model_name=NL-S300KRL
+Clova #1: dev_serial_num=10000001  dev_ruid=DUMMY-RUID-CLOVA1  dev_model_name=NL-S300KRL
 ```
 
 Perbandingan `mtd0` Clova #1 vs Clova #2 juga memperkuat ini: tanpa blok 24–25,

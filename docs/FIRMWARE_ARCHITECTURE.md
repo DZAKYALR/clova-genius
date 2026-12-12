@@ -86,8 +86,31 @@ Tujuh tool fisik yang diekspos ke Tenclass: `self.audio_speaker.set_volume`,
 Nonaktif secara default. Bila `device_plane_ws_url` diisi di
 `/etc/xiaozhi/config.json`, klien membuka WebSocket persisten untuk pemutaran
 radio/musik jarak jauh. `ogg_media.go` melakukan demux Ogg/Opus murni Go →
-`opus2pcm` → **AudioMixer** dengan ducking ala K10 (100 % → 12 % saat AI bicara →
+`opus2pcm` → **AudioMixer** dengan ducking ala speaker pintar (100 % → 12 % saat AI bicara →
 0 % saat mendengar → kembali 100 %).
+
+**Genius adalah integrasi opsional, bukan bawaan.** Paket rilis tidak memuat satu
+pun URL, token, atau kredensial Genius: `device_plane_ws_url` kosong (bawaan)
+membuat `Enabled()` bernilai `false` dan klien mencetak
+`Optional Device Plane nonaktif (mode standar Xiaozhi / xiaozhi.me)` — tidak ada
+koneksi yang dibuka. Hanya 7 tool fisik yang diekspos lewat MCP perangkat;
+pemutar URL hanya dapat dijangkau lewat pesan `media.play_url` dari Device Plane.
+
+**Device Plane tidak punya autentikasi sendiri.** `connectAndServe` melakukan dial
+hanya dengan header `Device-Id`; **URL WebSocket adalah satu-satunya rahasia**.
+Siapa pun yang mengetahui URL itu dapat mengirim perintah ke perangkat. Karena itu
+URL Device Plane harus diperlakukan seperti kredensial (jangan di-commit, jangan
+dibagikan), dan server sisi penerima wajib memverifikasi klien sendiri.
+
+### 2.5 Ikatan akun Xiaozhi tidak dilepas oleh Fresh Install
+
+Identitas perangkat (*Device-Id*) diturunkan dari **MAC `wlan0`**, dan MAC tidak
+berubah saat reflash. Akibatnya perangkat yang **sudah pernah diaktivasi** akan
+tersambung kembali ke akun `xiaozhi.me` yang sama setelah Fresh Install, termasuk
+MCP Endpoint/plugin yang sudah terpasang di akun itu. Perangkat yang belum pernah
+diaktivasi selalu memakai akun pengguna sendiri, dan paket rilis tetap bebas
+kredensial. Untuk memindah-tangan perangkat, lepaskan dulu dari akun `xiaozhi.me`
+(dan MCP Endpoint-nya) — Fresh Install sendiri tidak melakukannya.
 
 ---
 

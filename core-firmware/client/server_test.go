@@ -13,7 +13,7 @@ func TestChosenServerURLMustBeSafeToUse(t *testing.T) {
 	usable := []string{
 		"https://api.tenclass.net/xiaozhi/ota/",
 		"https://xiaozhi.example.com/ota",
-		"http://192.168.1.30:8003/xiaozhi/ota/",
+		"http://192.168.1.100:8003/xiaozhi/ota/",
 		"http://10.0.0.5/ota",
 		"http://127.0.0.1:8989/xiaozhi/ota/",
 		"http://localhost:8989/xiaozhi/ota/",

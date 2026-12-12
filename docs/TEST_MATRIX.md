@@ -27,10 +27,10 @@ Perangkat:
 
 | Unit | Peran | Identitas |
 | --- | --- | --- |
-| **Clova #1** | pengembangan firmware; semua uji firmware fisik | `dev_serial_num=61207986`, MAC `c0:84:7d:04:1d:22`, `nv_ro` `cd1d6979…` |
-| **Clova #2** | uji installer dari PC Windows | `dev_serial_num=61533322`, MAC `d4:12:43:87:5b:ea`, `nv_ro` `092e97fc…` |
+| **Clova #1** | pengembangan firmware; semua uji firmware fisik | `dev_serial_num=10000001`, MAC `c0:84:7d:00:00:01`, `nv_ro` `1a2b3c4d…` |
+| **Clova #2** | uji installer dari PC Windows | `dev_serial_num=20000002`, MAC `d4:12:43:00:00:02`, `nv_ro` `5e6f7a8b…` |
 
-PC penguji: **`baPuL-Desktop`** (Windows 10/11 64-bit), folder
+PC penguji: **`PC-Penguji`** (Windows 10/11 64-bit), folder
 `D:\ESP-PROJECTS\Clova-Speaker\Clova-Xiaozhi-v1.1-Windows-x64\`.
 
 ---

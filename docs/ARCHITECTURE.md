@@ -26,8 +26,8 @@ masih menerima perbaikan pada siklus ini.
 
   | Unit | Peran | Identitas |
   | --- | --- | --- |
-  | **Clova #1** | perangkat pengembangan; semua uji firmware fisik | `dev_serial_num=61207986`, MAC `c0:84:7d:04:1d:22`, `nv_ro` `cd1d6979…` |
-  | **Clova #2** | perangkat uji installer; **tidak** dipakai untuk membangun | `dev_serial_num=61533322`, MAC `d4:12:43:87:5b:ea`, `nv_ro` `092e97fc…` |
+  | **Clova #1** | perangkat pengembangan; semua uji firmware fisik | `dev_serial_num=10000001`, MAC `c0:84:7d:00:00:01`, `nv_ro` `1a2b3c4d…` |
+  | **Clova #2** | perangkat uji installer; **tidak** dipakai untuk membangun | `dev_serial_num=20000002`, MAC `d4:12:43:00:00:02`, `nv_ro` `5e6f7a8b…` |
 
 - **Backend default:** Xiaozhi / Tenclass (`https://api.tenclass.net/xiaozhi/ota/`).
   Tidak ada server privat, tidak ada kredensial tertanam.
@@ -45,7 +45,7 @@ clova1-wifi-ap-20261212/source/
 │   │   ├── main.go                # state machine percakapan, tombol, LED, VAD
 │   │   ├── device_mcp.go          # 7 tool fisik yang diekspos ke Tenclass
 │   │   ├── device_plane.go        # opsional: WebSocket Device Plane
-│   │   ├── ogg_media.go           # Ogg/Opus → PCM + AudioMixer (ducking ala K10)
+│   │   ├── ogg_media.go           # Ogg/Opus → PCM + AudioMixer (ducking ala speaker pintar)
 │   │   ├── bt_voice.go            # notifikasi suara Dewi untuk mode Bluetooth
 │   │   ├── startup_chime.go       # chime original + sapaan Dewi
 │   │   └── cmd/clova-wifi/        # manager Wi-Fi + captive portal (Go, arm64)
@@ -165,7 +165,7 @@ yang sama menghasilkan hash yang sama.
 | --- | --- | --- |
 | `firmware/clova-xiaozhi-v1.1-rootfs.tar.gz` | 74 981 862 B | `83b6e6e8544bc280ef66e0342bcb13c64073e9574d04f1d046842fa934bfdbe1` |
 | `ClovaXiaozhiInstaller.exe` | 7 556 608 B | `464a8a5aff3c891312e6ec01083ebbc0189c2e7a443c62676ab68f040c7f578a` |
-| `Clova-Xiaozhi-v1.1-Windows-x64.zip` | 102 894 274 B | `a1a74594d57be7aa35af3f7ff2339634b0c3888e04d3c1e8a83b3d1c5bab8e30` |
+| `Clova-Xiaozhi-v1.1-Windows-x64.zip` | 102 895 007 B | `e53e1cfd0f67d9982b23deac6ef3aff15edbf77db0d27c7a8dcb2fc05c138d90` |
 
 Boot chain (`clova-128m-final.dtb`, `vmlinuz-6.12.32-current-meson64`,
 `initrd-clova-installer.cpio.gz`) **byte-identical** dengan v1.0 yang sudah teruji
