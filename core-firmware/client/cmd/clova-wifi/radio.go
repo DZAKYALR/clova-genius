@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -281,7 +282,19 @@ func parseScan(data []byte) []accessPoint {
 			break
 		}
 	}
+	// Strongest signal first so the portal lists the nearest networks on top.
+	sort.SliceStable(result, func(i, j int) bool {
+		return signalDBM(result[i].DBM) > signalDBM(result[j].DBM)
+	})
 	return result
+}
+
+func signalDBM(text string) int {
+	value, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil {
+		return -1000
+	}
+	return value
 }
 
 func decodeSSID(text string) string {
@@ -456,20 +469,14 @@ func (r *radio) protectAP(ctx context.Context) (func(), error) {
 
 type apSession struct {
 	ssid string
-	code string
 }
 
 func newAPSession() (apSession, error) {
-	n, err := rand.Int(rand.Reader, big.NewInt(10000000000000000))
+	n, err := rand.Int(rand.Reader, big.NewInt(10000))
 	if err != nil {
 		return apSession{}, err
 	}
-	code := fmt.Sprintf("%016d", n.Int64())
-	public, err := rand.Int(rand.Reader, big.NewInt(10000))
-	if err != nil {
-		return apSession{}, err
-	}
-	return apSession{fmt.Sprintf("Clova-Setup-%04d", public.Int64()), code}, nil
+	return apSession{fmt.Sprintf("Clova-Setup-%04d", n.Int64())}, nil
 }
 
 func (r *radio) voice(ctx context.Context, clips ...string) {
@@ -525,7 +532,8 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 		return credentials{}, err
 	}
 	defer r.clearIPv4(context.Background())
-	config := fmt.Sprintf("interface=%s\ndriver=nl80211\nssid=%s\nhw_mode=g\nchannel=6\nwpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase=%s\nap_isolate=1\nmax_num_sta=1\nctrl_interface=%s\n", device, session.ssid, session.code, filepath.Join(r.dir, "hostapd"))
+	// Open (no password) AP so the phone only has to pick the SSID.
+	config := fmt.Sprintf("interface=%s\ndriver=nl80211\nssid=%s\nhw_mode=g\nchannel=6\nauth_algs=1\nignore_broadcast_ssid=0\nap_isolate=1\nmax_num_sta=1\nctrl_interface=%s\n", device, session.ssid, filepath.Join(r.dir, "hostapd"))
 	configPath := filepath.Join(r.dir, "hostapd.conf")
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
 		return credentials{}, err
@@ -629,10 +637,6 @@ func (r *radio) hotspot(ctx context.Context, session apSession, aps []accessPoin
 	if announce {
 		clips := []string{"start"}
 		for _, digit := range strings.TrimPrefix(session.ssid, "Clova-Setup-") {
-			clips = append(clips, string(digit))
-		}
-		clips = append(clips, "code")
-		for _, digit := range session.code {
 			clips = append(clips, string(digit))
 		}
 		go r.voice(audioCtx, clips...)

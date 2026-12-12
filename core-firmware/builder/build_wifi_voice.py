@@ -1,21 +1,37 @@
 #!/usr/bin/env python3
-"""Generate the offline Indonesian provisioning prompts."""
+"""Populate the offline Indonesian provisioning prompts.
+
+The prompts shipped with Clova use the Dewi voice (ElevenLabs) for a consistent
+device voice. They are committed under ``core-firmware/wifi-voice`` and simply
+copied here. When that directory is absent (for example in a stripped-down
+checkout) the prompts are regenerated with espeak-ng instead.
+"""
 
 import argparse
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
 
 PROMPTS = {
-    "start": "Pengaturan WiFi aktif. Sambungkan ponsel ke jaringan Clova setup. Empat angka terakhir nama hotspot adalah",
-    "code": "Masukkan sandi sementara berikut",
-    "retry": "Koneksi belum berhasil. Sambungkan kembali ponsel ke jaringan Clova setup yang sama, lalu periksa nama dan sandi WiFi.",
+    "start": "Pengaturan Wi-Fi aktif. Sambungkan ponsel ke jaringan Clova Setup. Empat angka terakhir nama hotspot adalah",
+    "retry": "Koneksi belum berhasil. Sambungkan kembali ponsel ke jaringan Clova Setup yang sama, lalu periksa nama dan sandi Wi-Fi.",
     "testing": "Sedang menguji jaringan baru. Hotspot Clova akan terputus sementara.",
-    "saved": "Jaringan WiFi berhasil disimpan.",
+    "saved": "Jaringan Wi-Fi berhasil disimpan.",
     "timeout": "Waktu pengaturan habis. Clova akan mencoba kembali jaringan tersimpan.",
     "cancel": "Pengaturan dibatalkan. Clova akan mencoba kembali jaringan tersimpan.",
 }
 DIGITS = "nol satu dua tiga empat lima enam tujuh delapan sembilan".split()
+CLIPS = [*PROMPTS, *(str(i) for i in range(10))]
+DEWI_DIR = Path(__file__).resolve().parent.parent / "wifi-voice"
+
+
+def copy_dewi(output: Path) -> bool:
+    if not all((DEWI_DIR / f"{clip}.wav").is_file() for clip in CLIPS):
+        return False
+    for clip in CLIPS:
+        shutil.copyfile(DEWI_DIR / f"{clip}.wav", output / f"{clip}.wav")
+    return True
 
 
 def main() -> None:
@@ -23,8 +39,13 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--espeak", default="espeak-ng")
     parser.add_argument("--espeak-data-parent", type=Path)
+    parser.add_argument("--espeak-only", action="store_true", help="ignore the bundled Dewi prompts")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+
+    if not args.espeak_only and copy_dewi(args.output):
+        print(f"[voice] copied bundled Dewi prompts from {DEWI_DIR}")
+        return
 
     command = [args.espeak, "-v", "id", "-s", "155"]
     if args.espeak_data_parent:

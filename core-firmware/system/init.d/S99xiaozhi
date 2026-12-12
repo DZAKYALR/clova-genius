@@ -98,6 +98,9 @@ start_client() {
 }
 
 run_managed_wifi() {
+  # The vendor S42wifi already started its own supplicant; the manager owns wlan0.
+  killall -9 hostapd wpa_supplicant dnsmasq dhcpcd udhcpc udhcpd 2>/dev/null || true
+  sleep 1
   (umask 077; mkdir -p "$WIFI_STATE") || return 1
   rm -f "$WIFI_STATE/station-ready" "$WIFI_STATE/client-running"
   "$WIFI_BIN" >> /tmp/clova-wifi.log 2>&1 &
