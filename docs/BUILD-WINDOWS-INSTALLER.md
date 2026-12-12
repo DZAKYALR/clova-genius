@@ -132,8 +132,13 @@ Skrip ini membuktikan ulang setiap klaim di release notes dari byte yang benar-b
 ada di paket, bukan dari ingatan:
 
 - susunan berkas tepat (tidak ada berkas nyasar atau hilang);
-- installer benar-benar PE64, menuliskan v1.1 dan tidak pernah v1.0, dan mencari
-  rootfs lewat pola;
+- installer benar-benar PE64, menuliskan v1.1 dan tidak pernah v1.0, mencari
+  rootfs lewat pola, dan hash-nya persis build yang memisahkan sesi RAM sehat dari
+  temuan ECC NAND (SHA256 `f4796832a1af6f6da01125e5c794125482a29a24a63989e0a7e10a3f71221fb1`).
+  Dua pemeriksaan berdiri sendiri: hash binary, dan string yang hanya ada di build
+  yang diperbaiki (`RAM/USB siap`, `Temuan ECC ini berasal dari isi NAND`, dan
+  tidak adanya `RAM Boot Only gagal`) — sehingga installer lama yang melaporkan
+  sesi RAM sehat sebagai gagal tidak bisa terkirim lagi;
 - `SHA256SUMS.txt` cocok dengan isi firmware yang dikirim;
 - boot chain (`dtb`, `vmlinuz`, `initrd`) identik dengan v1.0 yang sudah teruji;
 - keempat model kata pemicu hash-nya persis sama dengan yang terbukti bekerja di
@@ -149,5 +154,6 @@ ada di paket, bukan dari ingatan:
 
 Keluar dengan kode bukan-nol bila ada satu pemeriksaan yang gagal. Skrip ini sudah
 diuji dengan sengaja merusak paket (cutoff dikembalikan ke 0.97, installer diberi
-label v1.0, satu berkas pribadi diselipkan, dan manager Wi-Fi versi lama dipasang
-kembali) dan keempatnya tertangkap.
+label v1.0, satu berkas pribadi diselipkan, manager Wi-Fi versi lama dipasang
+kembali, dan installer lama yang melaporkan sesi RAM sehat sebagai gagal dipasang
+kembali) dan kelimanya tertangkap.

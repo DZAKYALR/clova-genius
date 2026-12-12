@@ -4,6 +4,7 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -548,7 +549,22 @@ func (ui *installerUI) flushEvents() {
 		}
 		if ev.hasDone {
 			ui.setRunning(false)
-			if ev.doneErr != nil {
+			var nandErr *sshflash.NANDAuditError
+			if ev.doneMode == orchestrator.ModeTestRAMBootOnly && errors.As(ev.doneErr, &nandErr) {
+				// RAM Linux, RNDIS and SSH are up; only the NAND audit has a
+				// finding. Saying "gagal" here would misreport a healthy RAM
+				// session, so report what actually works and what is blocked.
+				ui.appendLogLocal("[NAND] " + nandErr.Error())
+				procSendMessageW.Call(ui.progBar, pbmSetPos, 100, 0)
+				procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16("RAM/USB siap — audit NAND belum lulus."))))
+				message := "RAM Linux, USB RNDIS, dan SSH siap.\n\n" + nandErr.Error() +
+					"\n\nTemuan ECC ini berasal dari isi NAND, bukan dari kegagalan RAM Boot." +
+					"\nOperasi tulis hanya diizinkan bila pola ECC ini terbukti historis" +
+					" pada folder backup yang dipilih; temuan baru tetap memblokir." +
+					"\nSesi RAM tetap dapat dipakai untuk diagnosis read-only."
+				procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(message))),
+					uintptr(unsafe.Pointer(u16("RAM siap — audit NAND perlu diperiksa"))), mbOK|mbIconWarn)
+			} else if ev.doneErr != nil {
 				ui.appendLogLocal("ERROR: " + ev.doneErr.Error())
 				procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16("Gagal — lihat detail pada log instalasi."))))
 				procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(ev.doneErr.Error()))),

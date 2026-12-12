@@ -285,17 +285,47 @@ func TestParseDTStringListAndStrictValidation(t *testing.T) {
 	}
 }
 
-func TestRAMBootReadOnlyFailsOnECCIncrease(t *testing.T) {
+// A NAND ECC finding is a property of the flash content, not of the RAM boot.
+// Reaching RAM Linux must be reported as success even when the audit has a
+// finding, and the finding must still block NAND writes.
+func TestRAMBootReadOnlySeparatesRAMSessionFromNANDFinding(t *testing.T) {
 	c, _ := makeMockVerifiedClient(t, "")
 	origHook := c.runDetailedHook
 	c.runDetailedHook = func(cmd string) ([]byte, []byte, int, error) {
 		if cmd == "/tmp/clova-nand-tool audit" {
-			return []byte("MTD1_UBI_SCAN good_ec=888 good_vid=650 empty_ec=6 ec_ecc_err=2 ecc_failed_before=0 ecc_failed_after=2 ecc_corrected_delta=0\nNAND_AUDIT_RO_OK\n"), nil, 0, nil
+			return []byte("MTD1_EC_ECC_ERR block=414 offset=0x033c0000 r=2048 errno=0 failed_delta=4\n" +
+				"MTD1_UBI_SCAN good_ec=888 good_vid=650 empty_ec=6 ec_ecc_err=2 ecc_failed_before=0 ecc_failed_after=2 ecc_corrected_delta=0\n" +
+				"NAND_AUDIT_RO_OK\n"), nil, 0, nil
 		}
 		return origHook(cmd)
 	}
-	if _, err := c.TestRAMBootReadOnly(nil); err == nil {
-		t.Fatalf("expected TestRAMBootReadOnly to fail strictly when NAND EC header ECC error occurs")
+
+	hw, err := c.TestRAMBootReadOnly(nil)
+	// The RAM session is healthy: hardware was read, so the caller gets it back.
+	if hw == nil {
+		t.Fatalf("a NAND finding must not discard the verified hardware info")
+	}
+	var nandErr *NANDAuditError
+	if !errors.As(err, &nandErr) {
+		t.Fatalf("expected a NANDAuditError (NAND finding), got %v", err)
+	}
+	if nandErr.Error() == "" {
+		t.Fatalf("NANDAuditError must describe the finding")
+	}
+	// The same finding must still block writes.
+	if werr := c.CheckNANDWriteHealth(nil); !errors.As(werr, &nandErr) {
+		t.Fatalf("expected the ECC finding to block NAND writes, got %v", werr)
+	}
+}
+
+// A clean scan must pass and leave writes unblocked.
+func TestRAMBootReadOnlyCleanScanClearsWrites(t *testing.T) {
+	c, _ := makeMockVerifiedClient(t, "")
+	if _, err := c.TestRAMBootReadOnly(nil); err != nil {
+		t.Fatalf("clean scan must pass: %v", err)
+	}
+	if err := c.CheckNANDWriteHealth(nil); err != nil {
+		t.Fatalf("clean scan must not block writes: %v", err)
 	}
 }
 

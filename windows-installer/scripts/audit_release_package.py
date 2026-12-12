@@ -40,6 +40,10 @@ EXPECTED_CLOVA_WIFI = "621996736161df6762690ece1b92fdfe3fd6ace93b482709df0c2edfa
 # Same idea for the client: this is the exact build verified over three cold
 # boots on Clova #1, including the log line that names the active wake word.
 EXPECTED_CLIENT = "b4a6797bad1a627e29ed6ea84bc5b2ed920b89b1cc5b181e03cc660c96d4bdb6"
+# The installer is fixed in place, so its digest is the only thing that
+# distinguishes the build that separates a healthy RAM session from a NAND ECC
+# finding from the one that reported "RAM Boot Only gagal" for both.
+EXPECTED_INSTALLER = "f4796832a1af6f6da01125e5c794125482a29a24a63989e0a7e10a3f71221fb1"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",
@@ -134,6 +138,13 @@ def main(target):
     check("finds the rootfs by pattern, not a pinned filename",
           b"clova-xiaozhi-*-rootfs.tar.gz" in exe
           and b"clova-xiaozhi-v1.0-rootfs" not in exe)
+    check("is the build that separates a healthy RAM session from a NAND finding",
+          hashlib.sha256(exe).hexdigest() == EXPECTED_INSTALLER)
+    # Independent of the digest: the strings below only exist in the fixed
+    # build, which reported the RAM session as ready instead of failing it.
+    check("reports a ready RAM session separately from the NAND audit",
+          b"RAM/USB siap" in exe and b"Temuan ECC ini berasal dari isi NAND" in exe
+          and b"RAM Boot Only gagal" not in exe)
 
     print("[AUDIT] firmware checksums")
     listed = {}

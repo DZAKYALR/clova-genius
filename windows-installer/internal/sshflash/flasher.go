@@ -478,62 +478,56 @@ func (c *Client) EnsureNANDTool(logFn LogFunc) error {
 	return c.writeRemoteFile("/tmp/clova-nand-tool", clovaNANDToolARM64, "0755")
 }
 
-// TestRAMBootReadOnly verifies hardware model, exact mtd0..3 layout, bad blocks, ECC stats,
-// and UBI headers directly from /dev/mtd0ro..mtd3ro using O_RDONLY ONLY.
-// IMPORTANT: Never calls ubiattach — kernel-enforced 0 bytes written/erased on NAND!
-func (c *Client) TestRAMBootReadOnly(logFn LogFunc) (*HardwareInfo, error) {
+// TestRAMBootReadOnly checks RAM Linux and NAND without attaching UBI.
+//
+// The RAM session and the NAND audit are deliberately reported separately. A
+// reachable RAM Linux, a working USB RNDIS link and a responsive SSH are one
+// verdict; the ECC condition of mtd1 is another. An ECC finding on the NAND is
+// a property of the flash content — reading an already-damaged block reproduces
+// it on every boot — so it must never be reported as a RAM Boot failure. It
+// still blocks NAND writes through CheckNANDWriteHealth.
+//
+// historicalBackup is optional: when given, a matching checksum-verified backup
+// lets the diagnostic say the fault is historical rather than new. It never
+// unblocks a write.
+func (c *Client) TestRAMBootReadOnly(logFn LogFunc, historicalBackup ...string) (*HardwareInfo, error) {
 	hw, err := c.VerifyHardware(logFn)
 	if err != nil {
 		return nil, err
 	}
-	if err := c.EnsureNANDTool(logFn); err != nil {
-		return hw, fmt.Errorf("gagal menyiapkan clova-nand-tool di RAM: %w", err)
-	}
 	if logFn != nil {
-		logFn("[TEST] Menjalankan audit NAND mtd0..mtd3 secara murni O_RDONLY (TANPA ubiattach -> 0 byte penulisan NAND)...")
+		logFn("[RAM] RAM Linux, USB RNDIS, SSH, AXG, dan layout mtd0..mtd3 terverifikasi.")
 	}
-
-	audOut, audErr, audCode, err := c.RunDetailed("/tmp/clova-nand-tool audit")
-	outStr := strings.TrimSpace(string(audOut))
-	errStr := strings.TrimSpace(string(audErr))
-	if logFn != nil {
-		for _, line := range strings.Split(outStr, "\n") {
-			if s := strings.TrimSpace(line); s != "" {
-				logFn("[NAND-AUDIT] " + s)
+	audit, err := c.scanNANDReadOnly(logFn)
+	if err != nil {
+		return hw, &NANDAuditError{Detail: err.Error()}
+	}
+	if err := audit.eccError(); err != nil {
+		detail := err.Error()
+		if len(historicalBackup) != 0 {
+			matched, compareErr := c.matchesHistoricalECC(historicalBackup[0], audit)
+			switch {
+			case compareErr != nil:
+				if logFn != nil {
+					logFn("[BACKUP-HISTORIS] Pembanding tidak dapat diverifikasi: " + compareErr.Error())
+				}
+			case matched:
+				detail += " Pola ECC cocok dengan backup historis terverifikasi."
+			default:
+				if logFn != nil {
+					logFn("[BACKUP-HISTORIS] Tidak ada kecocokan terverifikasi.")
+				}
 			}
 		}
-		if errStr != "" {
-			logFn("[NAND-AUDIT-STDERR] " + errStr)
-		}
+		return hw, &NANDAuditError{Detail: detail}
 	}
-	if err != nil || audCode != 0 {
-		return hw, fmt.Errorf("audit O_RDONLY NAND mtd0..mtd3 gagal (exit=%d, stderr=%q): %w", audCode, errStr, err)
-	}
-	if !strings.Contains(outStr, "NAND_AUDIT_RO_OK") {
-		return hw, fmt.Errorf("audit O_RDONLY NAND tidak selesai bersih (exit=%d, stdout=%q)", audCode, outStr)
-	}
-	// Verify mtd1 actually contains valid UBI EC headers (proves readable Clova UBIFS partition)
-	goodEC := parseInlineKeyInt(outStr, "good_ec=")
-	if goodEC <= 0 {
-		return hw, fmt.Errorf("header UBI# pada /dev/mtd1ro tidak ditemukan (good_ec=%d) — periksa kondisi NAND mtd1", goodEC)
-	}
-	// Verify no new uncorrectable ECC failures occurred during the O_RDONLY EC header scan
-	ecEccErr := parseInlineKeyInt(outStr, "ec_ecc_err=")
-	if ecEccErr > 0 {
-		return hw, fmt.Errorf("terdeteksi %d blok dengan ECC error pada header EC mtd1 — jalankan Backup Lengkap mtd0..mtd3 sebelum tindakan apa pun", ecEccErr)
+	if audit.goodHeaders == 0 {
+		return hw, &NANDAuditError{Detail: "Audit NAND mtd1 tidak menemukan header UBI EC yang valid."}
 	}
 	if logFn != nil {
-		logFn(fmt.Sprintf("[TEST] PASS: RAM Boot + WinUSB + RNDIS + SSH + Hardware AXG + Audit O_RDONLY mtd0..mtd3 LULUS (good_ec=%d, 0 ubiattach, 0 byte ditulis ke NAND).", goodEC))
+		logFn("[TEST] Lulus: RAM Linux dan audit NAND read-only. Tidak ada penulisan NAND.")
 	}
 	return hw, nil
-}
-
-func parseInlineKeyInt(text, key string) int {
-	idx := strings.Index(text, key)
-	if idx < 0 {
-		return 0
-	}
-	return parseFirstInt(text[idx+len(key):])
 }
 
 type mtdDumpSpec struct {
