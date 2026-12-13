@@ -106,7 +106,8 @@ bukan dari log:
 ## 4. Firmware di Clova #1 — hasil fisik
 
 Firmware v1.1 (`clova-xiaozhi-v1.1-rootfs.tar.gz` `83b6e6e8…`) dan ketiga
-binary-nya:
+binary-nya. **Ini build yang benar-benar ada di perangkat**, dan satu-satunya yang
+hasil fisiknya tercatat di bawah:
 
 | Berkas | SHA256 |
 | --- | --- |
@@ -138,6 +139,32 @@ portal lagi dan pastikan pilihannya bertahan.
 
 **Ini bukan blocker rilis** dan tidak akan dilengkapi dengan menyentuh perangkat.
 
+### 4.2 Paket RC 2026-12-13 — klien diperkuat, diuji **offline saja**
+
+Paket `1.1.0-rc` mengganti klien dengan build yang tidak lagi menulis token Device
+Plane ke log (§ `CHANGELOG.md` 1.1.0-rc). Angka yang berbeda dari §4:
+
+| Berkas | SHA256 |
+| --- | --- |
+| `clova-xiaozhi-v1.1-rootfs.tar.gz` | `8fff36d6906ca7266a27a894c138cea167e0b02c158f0667c28766ffadc7fe86` |
+| `usr/local/bin/clova-xiaozhi-v2` | `29e81dc4e8c8c0328c2592a3443169fb52b87da44c34201abd01e81d4db58fd7` |
+
+`clova-wifi` dan `kws_stdin` tidak berubah; boot chain dan installer tetap
+byte-identical. Rootfs RC berbeda dari rootfs di §4 **hanya pada satu member**,
+`usr/local/bin/clova-xiaozhi-v2`, dan build ulang menghasilkan hash yang sama.
+
+| Perilaku baru | Status | Bukti |
+| --- | --- | --- |
+| Token dikirim sebagai `Authorization: Bearer` | ⚠️ offline | 6 unit test baru di `core-firmware/client/device_plane_test.go` |
+| Konfigurasi lama `?token=…` tetap didial apa adanya | ⚠️ offline | unit test kompatibilitas; URL tidak diubah |
+| Tidak ada URL/token di log sukses maupun log galat | ⚠️ offline | unit test redaksi (`redactURL`, `scrubSecrets`) |
+| Device Plane tetap nonaktif tanpa `device_plane_ws_url` | ⚠️ offline | unit test |
+
+**Belum diuji di perangkat fisik.** Clova #1 dan Clova #2 tetap menjalankan build
+§4 (`b4a6797b…`). Sebelum dijadikan rilis stabil, jalankan satu siklus di
+perangkat: cold boot, Device Plane menyala dengan token header, dan Device Plane
+menyala dengan token query legacy.
+
 ---
 
 ## 5. Uji otomatis
@@ -145,7 +172,11 @@ portal lagi dan pastikan pilihannya bertahan.
 | Lapis | Perintah | Hasil |
 | --- | --- | --- |
 | Unit test installer | `go test ./...` (dari `windows-installer/`) | ✅ hijau (`landiscover`, `orchestrator`, `ramboot`, `sshflash`) |
+| Unit test klien (RC) | `go test ./...` (dari `core-firmware/client/`) | ✅ hijau, termasuk 6 tes keamanan Device Plane baru |
 | Analisis statis | `go vet GOOS=windows ./...` | ✅ bersih |
+| Analisis statis klien | `go vet ./...` (dari `core-firmware/client/`) | ✅ bersih |
+| Reproducibility klien (RC) | build ulang klien dari source yang sama | ✅ byte-identical `29e81dc4…` |
+| Reproducibility rootfs (RC) | build ulang rootfs dari base beku + klien RC | ✅ byte-identical `8fff36d6…` |
 | Format | `gofmt -l` | ✅ bersih (kecuali `internal/ramboot/amlboot.go` dan `ogg_media.go`, tidak rapi sejak sebelum perubahan ini) |
 | Audit paket (folder) | `audit_release_package.py <folder>` | ✅ **39/39 PASS** |
 | Audit paket (zip) | `audit_release_package.py <zip>` | ✅ **39/39 PASS** |
@@ -163,6 +194,7 @@ sekarang — jadi ia bukan tes yang bisa "diperbaiki" dengan menyamakan fixture.
 | --- | --- | --- |
 | 3 | perbandingan versi `5c37552` | empat tes baru, termasuk yang mereproduksi pesan *"pola ECC berbeda dari kondisi perangkat sekarang"* |
 | 4 | pin `mtd0` saja (versi `1fac6e35…`) | `TestECCGateAcceptsTwoBackupsOfOneDeviceWhoseBootloaderDumpsDiffer`, `TestECCGateRefusesABackupFromAnotherDeviceByItsIdentityPartition`, `TestECCGateRetriesTheIdentityReadAFixedNumberOfTimes` |
+| Device Plane log (item 4 v1.2) | cetak URL apa adanya, tanpa header | `TestRedactURLKeepsOnlySchemeHostPath`, `TestScrubSecretsMasksTokenEverywhereItCanAppear`, `TestDevicePlaneSendsBearerHeaderAndRedactsLog`, `TestRunLoopLogHidesTokenOnDialFailure` |
 
 ### 5.2 Guard audit paket terbukti nyata
 
@@ -184,6 +216,7 @@ Installer lama dipasang kembali ke folder paket, lalu audit dijalankan:
 | **Update Firmware** (installer) | tidak ada bukti penerimaan di hardware (tidak ada folder `clova-checkpoint-*`) |
 | Portal dari ponsel — satu alur pergantian kata pemicu | listener diikat ke `wlan0`; hanya bisa diuji dari ponsel |
 | Cold boot dengan cabut-colok daya (Clova #1) | hanya `reboot` lewat SSH yang tersedia; cabut-colok fisik terakhir dilakukan pemilik pada FASE 2 |
+| **Klien RC (token Device Plane)** — seluruh perilaku baru di §4.2 | paket RC belum pernah di-flash; klaimnya bertumpu pada unit test, build reproducibel, dan audit paket |
 
 **Tidak ada** dari item di atas yang akan dilengkapi dengan melakukan flash ulang
 atau menyentuh perangkat hanya demi kelengkapan laporan.

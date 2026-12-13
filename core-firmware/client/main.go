@@ -471,6 +471,7 @@ type ClovaConfig struct {
 	OTAURL           string  `json:"ota_url,omitempty"`
 	WSURL            string  `json:"ws_url,omitempty"`
 	DevicePlaneWSURL string  `json:"device_plane_ws_url,omitempty"`
+	DevicePlaneToken string  `json:"device_plane_token,omitempty"`
 	GeniusWSURL      string  `json:"genius_device_ws_url,omitempty"`
 	DeviceName       string  `json:"device_name,omitempty"`
 	MCPEndpoint      string  `json:"mcp_endpoint,omitempty"`
@@ -520,6 +521,7 @@ func loadClovaConfig() *ClovaConfig {
 			}
 			cfg.WSURL = strings.TrimSpace(parsed.WSURL)
 			cfg.DevicePlaneWSURL = strings.TrimSpace(parsed.DevicePlaneWSURL)
+			cfg.DevicePlaneToken = strings.TrimSpace(parsed.DevicePlaneToken)
 			cfg.GeniusWSURL = strings.TrimSpace(parsed.GeniusWSURL)
 			if strings.TrimSpace(parsed.DeviceName) != "" {
 				cfg.DeviceName = strings.TrimSpace(parsed.DeviceName)

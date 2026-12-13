@@ -37,9 +37,10 @@ RELEASE_KWS_STDIN_PREFIX = "859a969b"
 # device flashed from it could not switch back to Alexa. Pin the fixed build
 # (the binary that runs on Clova #1) so a stale copy cannot ship again.
 EXPECTED_CLOVA_WIFI = "621996736161df6762690ece1b92fdfe3fd6ace93b482709df0c2edfa40660a9"
-# Same idea for the client: this is the exact build verified over three cold
-# boots on Clova #1, including the log line that names the active wake word.
-EXPECTED_CLIENT = "b4a6797bad1a627e29ed6ea84bc5b2ed920b89b1cc5b181e03cc660c96d4bdb6"
+# Same idea for the client, but this is a release candidate: the security fix
+# below is verified by unit tests and a reproducible build, not yet by a cold
+# boot on hardware (the frozen b4a6797b build is the last one flashed).
+EXPECTED_CLIENT = "29e81dc4e8c8c0328c2592a3443169fb52b87da44c34201abd01e81d4db58fd7"
 # The installer is fixed in place, so its digest is the only thing that
 # distinguishes the build that separates a healthy RAM session from a NAND ECC
 # finding, that finds the audit report inside the backup root, that compares only
@@ -216,7 +217,7 @@ def main(target):
               hashlib.sha256(blob("opt/clova-wifi/bin/clova-wifi")).hexdigest()
               == EXPECTED_CLOVA_WIFI)
 
-        check("ships the client verified over three cold boots on Clova #1",
+        check("ships the security-hardened client (offline-tested, not yet flashed)",
               hashlib.sha256(blob("usr/local/bin/clova-xiaozhi-v2")).hexdigest()
               == EXPECTED_CLIENT)
 

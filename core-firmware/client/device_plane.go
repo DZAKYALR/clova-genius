@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -20,7 +22,9 @@ const defaultDevicePlaneWS = ""
 
 type GeniusPlaneClient struct {
 	app      *ClovaApp
-	wsURL    string
+	wsURL    string // dialed verbatim; a legacy server reads its token from the query
+	logURL   string // scheme://host/path only — safe to print
+	token    string // sent as "Authorization: Bearer", never printed
 	deviceID string
 	name     string
 
@@ -43,6 +47,16 @@ func NewGeniusPlaneClient(app *ClovaApp, cfg *ClovaConfig) *GeniusPlaneClient {
 	if u == "" {
 		u = defaultDevicePlaneWS
 	}
+	// The token is kept apart from the URL. A legacy URL that still carries its
+	// token in the query keeps working (it is dialed as given); a separate token
+	// is sent as an Authorization header, which never lands in the log.
+	t := strings.TrimSpace(os.Getenv("CLOVA_DEVICE_PLANE_TOKEN"))
+	if t == "" {
+		t = strings.TrimSpace(os.Getenv("GENIUS_DEVICE_TOKEN"))
+	}
+	if t == "" && cfg != nil {
+		t = strings.TrimSpace(cfg.DevicePlaneToken)
+	}
 	name := strings.TrimSpace(os.Getenv("CLOVA_DEVICE_NAME"))
 	if name == "" {
 		name = strings.TrimSpace(os.Getenv("GENIUS_DEVICE_NAME"))
@@ -56,9 +70,41 @@ func NewGeniusPlaneClient(app *ClovaApp, cfg *ClovaConfig) *GeniusPlaneClient {
 	return &GeniusPlaneClient{
 		app:      app,
 		wsURL:    u,
+		logURL:   redactURL(u),
+		token:    t,
 		deviceID: strings.ToLower(strings.TrimSpace(app.deviceID)),
 		name:     name,
 	}
+}
+
+// redactURL drops the query and any userinfo so a legacy ?token= cannot reach a
+// log line. Only scheme://host/path is ever printed.
+func redactURL(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "(device plane url)"
+	}
+	return u.Scheme + "://" + u.Host + u.Path
+}
+
+// secretParamRE catches a token that survives in an error string without its
+// full URL — dial and parse errors quote the input in different shapes.
+var secretParamRE = regexp.MustCompile(`(?i)(token|key|secret|password)=[^&\s"']+`)
+
+// scrubSecrets makes any string safe to log: the raw URL is replaced by its
+// redacted form, the configured token is masked, and any remaining
+// token/key/secret/password query parameter is masked.
+func scrubSecrets(s, rawURL, safeURL, token string) string {
+	if rawURL != "" && rawURL != safeURL {
+		s = strings.ReplaceAll(s, rawURL, safeURL)
+	}
+	if token != "" {
+		s = strings.ReplaceAll(s, token, "***")
+	}
+	return secretParamRE.ReplaceAllString(s, "$1=***")
 }
 
 func (g *GeniusPlaneClient) Enabled() bool {
@@ -127,7 +173,8 @@ func (g *GeniusPlaneClient) runLoop(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		fmt.Printf("[GENIUS] Device Plane terputus (%v) — reconnect dalam %v\n", err, backoff)
+		fmt.Printf("[GENIUS] Device Plane terputus (%s) — reconnect dalam %v\n",
+			scrubSecrets(err.Error(), g.wsURL, g.logURL, g.token), backoff)
 		select {
 		case <-ctx.Done():
 			return
@@ -145,6 +192,9 @@ func (g *GeniusPlaneClient) connectAndServe(ctx context.Context) error {
 	hdr := http.Header{}
 	hdr.Set("User-Agent", userAgent)
 	hdr.Set("Device-Id", g.deviceID)
+	if g.token != "" {
+		hdr.Set("Authorization", "Bearer "+g.token)
+	}
 
 	conn, _, err := dialer.DialContext(ctx, g.wsURL, hdr)
 	if err != nil {
@@ -182,7 +232,7 @@ func (g *GeniusPlaneClient) connectAndServe(ctx context.Context) error {
 	if err := g.sendJSON(hello); err != nil {
 		return fmt.Errorf("send hello: %w", err)
 	}
-	fmt.Printf("[GENIUS] Terhubung ke Device Plane (%s) sebagai '%s'\n", g.wsURL, g.name)
+	fmt.Printf("[GENIUS] Terhubung ke Device Plane (%s) sebagai '%s'\n", g.logURL, g.name)
 
 	hbCtx, hbCancel := context.WithCancel(ctx)
 	defer hbCancel()

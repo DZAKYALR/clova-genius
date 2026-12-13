@@ -2,6 +2,24 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
+## [1.1.0-rc] — 2026-12-13 (Release Candidate: Device Plane token hardening)
+
+**Offline-tested only.** This build fixes a credential leak in the Device Plane
+client. It is verified by unit tests, a reproducible build and the package audit,
+but it has **not** been flashed to hardware — Clova #1 and Clova #2 are untouched.
+Promote to a stable release only after one device cycle: cold boot, Device Plane
+up with a Bearer token, and Device Plane up with the legacy query-string token.
+
+### Core Firmware (`core-firmware/`)
+- **Device Plane token is no longer logged, and can be separated from the URL.** The client printed the Device Plane URL verbatim on every successful connection, and `S99xiaozhi` redirects client stdout to `/tmp/xiaozhi-live.log`, so a token placed in the query string (`wss://…/device/ws?token=…`) — the only supported path until now — was written to that log.
+  - A new `device_plane_token` key in `/etc/xiaozhi/config.json` (or `CLOVA_DEVICE_PLANE_TOKEN` / `GENIUS_DEVICE_TOKEN`) is sent as `Authorization: Bearer <token>`, so the token never enters the URL.
+  - **Legacy configuration keeps working:** when `device_plane_ws_url` already carries `?token=…`, that URL is dialed verbatim, so a server that reads the token from the query string needs no change.
+  - No URL, token or credential reaches the log: the success line prints only `scheme://host/path` (query and userinfo dropped), and the reconnect line is scrubbed so neither a dial error nor a parse error can leak the token.
+  - Device Plane stays optional and off by default — `Enabled()` still depends on `device_plane_ws_url`; a token alone enables nothing.
+  - No other feature changed and no new feature was added. Six new security tests (Bearer header, legacy query-token compatibility, redacted success and error logs, still disabled without a URL) plus the full client suite pass with no regression.
+  - Closes item 4 of `NEXT-VERSION-v1.2.md`.
+- Package: only `usr/local/bin/clova-xiaozhi-v2` differs from the frozen v1.1 rootfs; the boot chain and the installer are **byte-identical** to the previous candidate.
+
 ## [1.1.0] — 2026-12-12 (Stable Release)
 
 ### Core Firmware (`core-firmware/`)

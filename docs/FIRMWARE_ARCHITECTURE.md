@@ -103,14 +103,25 @@ dapat mengirim perintah ke perangkat. Karena itu URL Device Plane harus
 diperlakukan seperti kredensial (jangan di-commit, jangan dibagikan), dan server
 sisi penerima wajib memverifikasi klien sendiri.
 
-**Firmware v1.1 mencatat URL itu apa adanya.** Setiap kali koneksi Device Plane
-berhasil, klien mencetak `[GENIUS] Terhubung ke Device Plane (<URL>)` dan
-`S99xiaozhi` mengalihkan seluruh keluaran klien ke `/tmp/xiaozhi-live.log`. Jadi
-bila token ditaruh sebagai query string, **token itu ikut tertulis di log**.
-Perlakukan `/tmp/xiaozhi-live.log` seperti kredensial: jangan pernah membagikannya
-tanpa meredaksi query string, dan jangan mengirimkannya ke pihak ketiga. (Baris
-reconnect tidak memuat URL, jadi hanya jalur sukses yang bocor.) Redaksi URL di
-log klien adalah pekerjaan v1.2.
+**Sejak `1.1.0-rc` (2026-12-13), klien tidak lagi mencatat URL atau token.**
+Sebelumnya klien mencetak `[GENIUS] Terhubung ke Device Plane (<URL>)`, dan
+`S99xiaozhi` mengalihkan seluruh keluaran klien ke `/tmp/xiaozhi-live.log`, jadi
+token yang ditaruh sebagai query string ikut tertulis di log. Sekarang:
+
+- **Token terpisah dari URL.** Isi `device_plane_token` di
+  `/etc/xiaozhi/config.json` (atau `CLOVA_DEVICE_PLANE_TOKEN` /
+  `GENIUS_DEVICE_TOKEN`); klien mengirimnya sebagai `Authorization: Bearer`.
+- **Konfigurasi lama tetap bekerja.** Bila `device_plane_ws_url` sudah memuat
+  `?token=…`, URL itu tetap didial apa adanya, sehingga server yang membaca token
+  dari query string tidak perlu diubah.
+- **Tidak ada URL, token, atau kredensial di log.** Baris sukses hanya mencetak
+  `scheme://host/path` (query dan userinfo dibuang), dan baris reconnect
+  dibersihkan sehingga galat dial maupun galat parse tidak membocorkan token.
+
+Perbaikan ini **diuji offline saja** (unit test, build reproducibel, audit paket);
+belum ada perangkat yang di-flash dengan klien ini. Sampai itu terjadi, tetap
+perlakukan `/tmp/xiaozhi-live.log` seperti kredensial pada perangkat yang
+menjalankan klien lama (`b4a6797b…`).
 
 #### 2.4.1 Rekomendasi bila Anda menjalankan Device Plane sendiri
 
@@ -123,11 +134,12 @@ kosong), tidak ada yang perlu dilakukan.
    kredensial **per perangkat** — bukan satu token global — dan menolak klien
    yang tidak membawanya. Token per perangkat juga membuat satu perangkat yang
    bocor tidak membahayakan perangkat lain.
-2. **Firmware v1.1 menyambung ke URL apa adanya**, sehingga token dapat
-   ditempatkan sebagai query string:
-   `wss://server-anda.example/device/ws?token=<rahasia>`. Ini jalur yang paling
-   kompatibel. Bila server Anda juga menerima header, `Authorization: Bearer`
-   atau `X-Device-Token` lebih baik karena tidak pernah muncul di URL.
+2. **Kirim token lewat header, bukan URL.** Pada `1.1.0-rc` ke atas, isi
+   `device_plane_token` di `/etc/xiaozhi/config.json`; klien mengirimnya sebagai
+   `Authorization: Bearer <rahasia>`, sehingga token tidak pernah muncul di URL
+   maupun di log. Server yang lebih lama masih bisa memakai query string —
+   `wss://server-anda.example/device/ws?token=<rahasia>` tetap didial apa adanya —
+   tetapi jalur itu menaruh rahasia di URL, jadi pakailah header bila bisa.
    **Jangan pernah mencatat token ke log** — termasuk access log: redaksi query
    string wajib.
 3. **Jangan pernah mengarahkan seluruh hostname ke API internal server.**
@@ -336,8 +348,13 @@ memuat driver RNDIS bawaan. Initrd ini **byte-identical** dengan v1.0.
 
 | Bagian | Status |
 | --- | --- |
-| rootfs `clova-xiaozhi-v1.1-rootfs.tar.gz` | **beku** — `83b6e6e8…` |
-| `clova-xiaozhi-v2`, `clova-wifi`, `kws_stdin` | **beku** — hash di atas |
+| rootfs `clova-xiaozhi-v1.1-rootfs.tar.gz` | **beku** — `83b6e6e8…` (v1.1.0); RC 2026-12-13: `8fff36d6…` |
+| `clova-xiaozhi-v2`, `clova-wifi`, `kws_stdin` | **beku** — hash di atas; RC 2026-12-13: klien `29e81dc4…`, dua lainnya tidak berubah |
 | boot chain (dtb/kernel/initrd) | **beku** — byte-identical dengan v1.0 |
 | `ClovaXiaozhiInstaller.exe` | boleh berubah pada siklus ini (perbaikan bug) |
 | dokumen di `docs/` | boleh berubah |
+
+RC `1.1.0-rc` (2026-12-13) berbeda dari v1.1.0 **hanya pada satu member rootfs**,
+`usr/local/bin/clova-xiaozhi-v2` (§2.4, perbaikan keamanan Device Plane). Perbaikan
+itu diuji **offline saja**; perangkat yang sudah di-flash masih menjalankan
+`b4a6797b…`.

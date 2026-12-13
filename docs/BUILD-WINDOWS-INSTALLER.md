@@ -12,8 +12,14 @@ Dokumen ini menjelaskan cara membangun seluruh artefak dari source code secara r
 
 ```bash
 cd core-firmware/client
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o /tmp/clova-xiaozhi-v2 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -buildvcs=false -ldflags="-s -w" -o /tmp/clova-xiaozhi-v2 .
 ```
+
+Bangun **di dalam** `core-firmware/client` (jangan `-trimpath`, jangan build dari
+direktori lain): binary hasilnya memuat path source, jadi resep inilah yang
+mereproduksi hash rilis. Contoh bukti — resep di atas, dijalankan pada source yang
+sama, menghasilkan klien rilis `29e81dc4…` (RC 2026-12-13) dan, pada source
+sebelumnya, klien beku `b4a6797b…` yang berjalan di Clova #1.
 
 ## 2. Build LADSPA Bluetooth EQ Plugin (Opsional bila memodifikasi `clova_bt_eq.c`)
 
