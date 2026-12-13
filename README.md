@@ -25,11 +25,11 @@ Ekstrak seluruh ZIP agar EXE, firmware, driver, dan panduan tetap dalam satu fol
 
 ## Status Versi & Changelog
 
-- **v1.0.0 — Stable:** firmware dan Windows Installer.
-- **v1.1 — Dalam pengembangan:** custom wake word Clova/Nara, Wi-Fi provisioning dan pemulihan startup chime. Belum menjadi bagian paket stable.
+- **[v1.1.0-rc2 — Pre-release](https://github.com/bapul-droid/clova-genius/releases/tag/v1.1.0-rc2):** kandidat rilis dengan perbaikan keamanan token Device Plane. Token tidak lagi tampil di log, dan konfigurasi token lama tetap kompatibel. Paket ini telah diuji offline, belum pada perangkat fisik.
+- **[v1.0.0 — Stable](https://github.com/bapul-droid/clova-genius/releases/tag/v1.0):** firmware dan Windows Installer.
 - [Riwayat perubahan lengkap (CHANGELOG.md)](CHANGELOG.md)
 
-Setiap pembaruan fitur atau perbaikan dicatat di changelog; fitur eksperimental dipisahkan dari rilis stable.
+Fitur eksperimental dicatat terpisah dan tidak otomatis menjadi bagian dari paket rilis.
 
 ## Fitur Utama (Core Firmware — 100% Mandiri Tanpa Server Privat)
 
