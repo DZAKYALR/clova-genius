@@ -88,7 +88,7 @@ None of the untested items was completed by reflashing a device, and none will b
 
 - `docs/ARCHITECTURE.md` — system map, trust boundaries, single-source-of-truth table, reproducibility recipe.
 - `docs/INSTALLER_ARCHITECTURE.md` — the six modes, the `Run()` pipeline, the NAND write path, the ECC gate in full.
-- `docs/FIRMWARE_ARCHITECTURE.md` — on-device processes, file ownership, the frozen-v1.1 boundary.
+- `docs/FIRMWARE_ARCHITECTURE.md` — on-device processes, file ownership, the frozen-v1.1 boundary, and the Device Plane deployment security recommendations (§2.4/§2.4.1: verify the client at the server, one token per device, and never log the token — the v1.1 client writes its full Device Plane URL, token included, to `/tmp/xiaozhi-live.log`).
 - `docs/SAFETY_RULES.md` — every rule with the code that enforces it.
 - `docs/ECC-NAND-NOTES.md` — how to read an audit report, the Clova #2 finding, all four bugs, backup validation, and why `mtd2` is the identity anchor.
 - `docs/TEST_MATRIX.md` — what was tested, with which build, and what was not.

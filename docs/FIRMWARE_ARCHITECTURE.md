@@ -97,10 +97,20 @@ koneksi yang dibuka. Hanya 7 tool fisik yang diekspos lewat MCP perangkat;
 pemutar URL hanya dapat dijangkau lewat pesan `media.play_url` dari Device Plane.
 
 **Device Plane tidak punya autentikasi sendiri.** `connectAndServe` melakukan dial
-hanya dengan header `Device-Id`; **URL WebSocket adalah satu-satunya rahasia**.
-Siapa pun yang mengetahui URL itu dapat mengirim perintah ke perangkat. Karena itu
-URL Device Plane harus diperlakukan seperti kredensial (jangan di-commit, jangan
-dibagikan), dan server sisi penerima wajib memverifikasi klien sendiri.
+hanya dengan header `User-Agent` dan `Device-Id` — **tidak ada header autentikasi**;
+**URL WebSocket adalah satu-satunya rahasia**. Siapa pun yang mengetahui URL itu
+dapat mengirim perintah ke perangkat. Karena itu URL Device Plane harus
+diperlakukan seperti kredensial (jangan di-commit, jangan dibagikan), dan server
+sisi penerima wajib memverifikasi klien sendiri.
+
+**Firmware v1.1 mencatat URL itu apa adanya.** Setiap kali koneksi Device Plane
+berhasil, klien mencetak `[GENIUS] Terhubung ke Device Plane (<URL>)` dan
+`S99xiaozhi` mengalihkan seluruh keluaran klien ke `/tmp/xiaozhi-live.log`. Jadi
+bila token ditaruh sebagai query string, **token itu ikut tertulis di log**.
+Perlakukan `/tmp/xiaozhi-live.log` seperti kredensial: jangan pernah membagikannya
+tanpa meredaksi query string, dan jangan mengirimkannya ke pihak ketiga. (Baris
+reconnect tidak memuat URL, jadi hanya jalur sukses yang bocor.) Redaksi URL di
+log klien adalah pekerjaan v1.2.
 
 #### 2.4.1 Rekomendasi bila Anda menjalankan Device Plane sendiri
 
