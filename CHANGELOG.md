@@ -2,9 +2,17 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
-## [Unreleased] — v1.1 development
+## [1.2.0] - 2026-12-14
 
-> Experimental development notes; not part of the stable v1.0 package.
+- [Windows 10/11 x64 installer, firmware, drivers and guide](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2). ZIP SHA-256 `14c903321391caf77dcd87dc0144d667fd4f06c716b6ea725113f63c025746be`.
+- Ships the user-tested v1.2.0-rc2 ARM64 client unchanged. The release metadata reports 1.2.0.
+- Improved quiet FOLLOWUP detection with a 600 ms pre-roll, 80 RMS minimum, 1.7 times the adaptive noise floor and three 60 ms frames. Global gain remains 2.5.
+- Removed duplicate Bluetooth mode confirmations and retained separate connection notifications. Device Plane supports Bearer credentials and masks secrets in connection logs.
+- Verified 51 installer tests, Windows x64 vet, reproducible EXE, 41 package checks and all 2,137 rootfs entries against the v1.1.0-rc2 base. Only the client and release metadata changed. Full Windows-to-NAND installation remains untested on hardware.
+
+## Historical v1.1 development notes
+
+These experiments predate v1.2. The current package includes Alexa and Jarvis, the Wi-Fi portal and the original startup chime. Experimental custom wake words are excluded.
 
 ### Added
 - Custom Indonesian wake words Clova and Nara using quantized microWakeWord v2 models, with Alexa fallback and experimental LAN configuration without reflashing.
