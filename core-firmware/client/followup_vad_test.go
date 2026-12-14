@@ -72,7 +72,7 @@ func TestFollowUpVADTunedThresholdsAndPreservedDefaults(t *testing.T) {
 	if defaultIdleStandbySec != 30 {
 		t.Fatalf("defaultIdleStandbySec = %d, want 30", defaultIdleStandbySec)
 	}
-	if followUpVADMinRMS != 110.0 || followUpVADNoiseMult != 2.0 || followUpVADMinVoiceRatio != 0.38 || followUpVADRequiredFrames != 3 {
+	if followUpVADMinRMS != 80.0 || followUpVADNoiseMult != 1.7 || followUpVADMinVoiceRatio != 0.38 || followUpVADRequiredFrames != 3 {
 		t.Fatalf("unexpected FOLLOWUP constants: minRMS=%v mult=%v ratio=%v frames=%d",
 			followUpVADMinRMS, followUpVADNoiseMult, followUpVADMinVoiceRatio, followUpVADRequiredFrames)
 	}
@@ -100,7 +100,7 @@ func TestFollowUpVADSyntheticReplaySoftVoiceTriggersIn180ms(t *testing.T) {
 	}
 
 	// Calibrate soft human speech amplitude so VoiceRMS lands in (110..130) after gain 2.5:
-	// above FOLLOWUP 110 / 2.0x, below global 130 / 2.35x!
+	// above FOLLOWUP 80 / 1.7x, below global 130 / 2.35x!
 	noiseFloor := 70.0
 	voiceFloor := 55.0
 	voiceFrames := 0
@@ -237,14 +237,14 @@ func TestFollowUpVADEchoGuardAndNoiseMultiplier(t *testing.T) {
 		}
 	}
 
-	// Noise multiplier check: voiceFloor=100 -> FOLLOWUP onset=200 (2.0x), global onset=235 (2.35x).
-	below := FrameMetrics{TotalRMS: 350, VoiceRMS: 195, VoiceRatio: 0.56, HighRatio: 0.20, ZCR: 0.09}
+	// Noise multiplier check: voiceFloor=100 -> FOLLOWUP onset=170 (1.7x), global onset=235 (2.35x).
+	below := FrameMetrics{TotalRMS: 350, VoiceRMS: 165, VoiceRatio: 0.56, HighRatio: 0.20, ZCR: 0.09}
 	between := FrameMetrics{TotalRMS: 380, VoiceRMS: 215, VoiceRatio: 0.57, HighRatio: 0.20, ZCR: 0.09}
 	if vd := classifyVADFrame(below, 100.0); vd.isFollowUpSpeech || vd.isVoicedSpeech {
-		t.Fatalf("195 RMS should be below 2.0x*100=200")
+		t.Fatalf("165 RMS should be below 1.7x*100=170")
 	}
 	if vd := classifyVADFrame(between, 100.0); !vd.isFollowUpSpeech || vd.isVoicedSpeech {
-		t.Fatalf("215 RMS should pass FOLLOWUP (2.0x=200) and stay below global (2.35x=235)")
+		t.Fatalf("215 RMS should pass FOLLOWUP (1.7x=170) and stay below global (2.35x=235)")
 	}
 }
 
@@ -319,5 +319,20 @@ func TestFollowUpTimeout30sAndWSClosePreserved(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for clean WS close frame")
+	}
+}
+
+func TestRC2Handoff(t *testing.T) {
+	var streak int
+	noise, floor := 70., 40.
+	fm := FrameMetrics{TotalRMS: 210, VoiceRMS: 90, VoiceRatio: 0.43, HighRatio: 0.2, ZCR: 0.09}
+	for i := 1; i <= 3; i++ {
+		hit, v := stepFollowUpVAD(&streak, &noise, &floor, fm, int64(300+i*60))
+		if hit != (i == 3) || v.isActiveSpeech || !listeningSpeech(v, true, i) || listeningSpeech(v, false, i) {
+			t.Fatalf("soft handoff frame %d", i)
+		}
+	}
+	if listeningSpeech(vadDecision{}, true, 1) || listeningSpeech(vadDecision{isActiveSpeech: true}, false, 3) || !listeningSpeech(vadDecision{isActiveSpeech: true}, false, 4) {
+		t.Fatal("silence or wake guard changed")
 	}
 }

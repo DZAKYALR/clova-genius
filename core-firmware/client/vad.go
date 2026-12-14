@@ -23,8 +23,8 @@ const (
 	globalVADContMaxZCR    = 0.34
 
 	// FOLLOWUP (LED ungu) VAD tuning (v1.2)
-	followUpVADMinRMS         = 110.0
-	followUpVADNoiseMult      = 2.0
+	followUpVADMinRMS         = 80.0
+	followUpVADNoiseMult      = 1.7
 	followUpVADMinVoiceRatio  = 0.38
 	followUpVADRequiredFrames = 3 // 3 * 60ms = 180ms
 )
@@ -106,4 +106,13 @@ func stepFollowUpVAD(voiceFrames *int, noiseFloor, voiceFloor *float64, fm Frame
 	}
 	*voiceFrames = 0
 	return false, vd
+}
+
+// FOLLOWUP has already passed the echo guard and three voiced frames.
+// Keep its quiet speech audible to the silence timer after handoff.
+func listeningSpeech(v vadDecision, fromFollowUp bool, frame int) bool {
+	if fromFollowUp {
+		return v.isFollowUpSpeech || v.isActiveSpeech
+	}
+	return frame > 3 && v.isActiveSpeech
 }

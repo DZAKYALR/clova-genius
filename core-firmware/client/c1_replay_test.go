@@ -11,7 +11,7 @@ import (
 func TestC1PlaybackSweep(t *testing.T) {
 	le := binary.LittleEndian
 	for _, kind := range []string{"voice", "rain", "fan", "echo"} {
-		for _, db := range []int{24, 28, 32, 36, 40, 44} {
+		for _, db := range []int{24, 28, 32, 36, 38, 40, 44} {
 			var first [2]int
 			for mode := 0; mode < 2; mode++ {
 				rng := rand.New(rand.NewSource(17))
@@ -69,6 +69,9 @@ func TestC1PlaybackSweep(t *testing.T) {
 			}
 			if kind == "voice" {
 				t.Logf("attenuation %d dB | old/new trigger ms %v (0=miss)", db, first)
+				if (db == 36 || db == 38) && (first[1] == 0 || first[1] > 900) {
+					t.Error("missed early soft speech")
+				}
 				if first[0] > 0 && first[1] == 0 {
 					t.Error("regression")
 				}

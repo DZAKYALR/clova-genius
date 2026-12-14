@@ -2,6 +2,11 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
+## [1.2.0-rc2] - 2026-12-14
+
+- Tune quiet FOLLOWUP detection, extend pre-roll to 600 ms and count speech immediately after handoff.
+- [RC2 calibration and rollback](docs/RELEASE-v1.2.0-rc2.md)
+
 ## [1.2.0-rc1] - 2026-12-14
 
 - Added a separate FOLLOWUP voice gate with a 180 ms onset and unchanged wake sensitivity.

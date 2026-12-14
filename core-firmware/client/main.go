@@ -37,7 +37,7 @@ const (
 	userAgent        = "clova-on-a113x/1.6.0"
 	frameSamples     = 960  // 60ms @ 16kHz
 	frameBytes       = 1920 // 960 * 2 bytes (S16_LE mono)
-	preRollMaxFrames = 6    // 360ms pre-roll so first syllable is never clipped
+	preRollMaxFrames = 10   // 600ms pre-roll so first syllable is never clipped
 	dcAlpha          = 0.995
 	keyTalk          = 114
 	keyVolUp         = 109
@@ -487,7 +487,7 @@ var clovaReleasePath = "/etc/clova-release"
 
 // compiledInClovaVersion is only a fallback for a device whose release file is
 // missing or unreadable; it should track internal/edition.Version.
-const compiledInClovaVersion = "1.2.0-rc1"
+const compiledInClovaVersion = "1.2.0-rc2"
 
 func clovaVersion() string {
 	b, err := os.ReadFile(clovaReleasePath)
@@ -2069,6 +2069,7 @@ func (a *ClovaApp) runMicLoop() error {
 	rawFrame := make([]byte, frameBytes)
 	cleanFrame := make([]byte, frameBytes)
 	preRoll := make([][]byte, 0, preRollMaxFrames)
+	fromFollowUp := false
 
 	var frameCount int64
 	noiseFloor := 70.0
@@ -2097,6 +2098,12 @@ func (a *ClovaApp) runMicLoop() error {
 
 		// Handle wake word trigger in Standby, MediaPlaying (wake-word ONLY, zero STT!), and Bluetooth mode
 		st := a.State()
+		if st != StateListening {
+			fromFollowUp = false
+		}
+		if st != StateFollowUp {
+			preRoll = preRoll[:0]
+		}
 		mediaEntryReady := (st != StateMediaPlaying) || time.Since(time.Unix(0, a.stateSinceNs.Load())) >= 1500*time.Millisecond
 		if (st == StateStandby || st == StateMediaPlaying || st == StateBluetooth) && mediaEntryReady && !a.micMuted.Load() && !a.player.RecentlyPlayed(400*time.Millisecond) {
 			select {
@@ -2123,13 +2130,14 @@ func (a *ClovaApp) runMicLoop() error {
 
 		if a.micMuted.Load() || a.player.RecentlyPlayed(vadRecentlyPlayedMs*time.Millisecond) {
 			voiceFrames = 0
+			preRoll = preRoll[:0]
 			continue
 		}
 
 		// Speech vs environmental-noise (rain/fan/AC) DSP classification (see vad.go).
 		vd := classifyVADFrame(fm, voiceFloor)
 		isVoicedSpeech := vd.isVoicedSpeech
-		isActiveSpeech := vd.isActiveSpeech
+
 		allowGlobalUpward := !vd.isVoicedSpeech || vd.isBroadbandNoise
 
 		switch st {
@@ -2155,7 +2163,7 @@ func (a *ClovaApp) runMicLoop() error {
 			hasSpokenInTurn = false
 
 		case StateFollowUp:
-			// Maintain 360ms pre-roll ring buffer
+			// Maintain 600ms pre-roll ring buffer
 			cp := make([]byte, frameBytes)
 			copy(cp, cleanFrame)
 			if len(preRoll) >= preRollMaxFrames {
@@ -2174,7 +2182,7 @@ func (a *ClovaApp) runMicLoop() error {
 				continue
 			}
 
-			// FOLLOWUP-only tuned VAD (minRMS=110, 2.0x noise floor, VoiceRatio>=0.38, 3 frames=180ms)
+			// FOLLOWUP-only tuned VAD (minRMS=80, 1.7x noise floor, VoiceRatio>=0.38, 3 frames=180ms)
 			// with 300ms post-entry echo guard and rain/fan adaptive floor tracking.
 			sinceEnterMs := time.Since(time.Unix(0, a.stateSinceNs.Load())).Milliseconds()
 			if triggered, fvd := stepFollowUpVAD(&voiceFrames, &noiseFloor, &voiceFloor, fm, sinceEnterMs); triggered {
@@ -2188,15 +2196,16 @@ func (a *ClovaApp) runMicLoop() error {
 				copy(pr, preRoll)
 				preRoll = preRoll[:0]
 				a.beginListening("followUp", pr)
+				fromFollowUp = a.State() == StateListening
 			}
 
 		case StateListening:
 			a.writePCMToOpus(cleanFrame)
 			listenFrames++
 
-			// Ignore first 180ms (3 frames) of LISTENING for VAD speech trigger so residual
+			// For wake/button only, ignore first 180ms (3 frames) of LISTENING for VAD speech trigger so residual
 			// button release clicks or room echo never falsely end the utterance!
-			if listenFrames > 3 && isActiveSpeech {
+			if listeningSpeech(vd, fromFollowUp, listenFrames) {
 				if isVoicedSpeech || hasSpokenInTurn {
 					listenSpeechFrames++
 					listenSilentFrames = 0
