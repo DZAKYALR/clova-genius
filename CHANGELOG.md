@@ -2,6 +2,13 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
+## [1.2.0-rc1] - 2026-12-14
+
+- Added a separate FOLLOWUP voice gate with a 180 ms onset and unchanged wake sensitivity.
+- Suppressed duplicate local Bluetooth mode prompts after Xiaozhi TTS. Kept a local fallback for zero-frame responses.
+- Extended secret redaction and added DSP replay, WebSocket and Bluetooth regression tests.
+- [Incremental client release notes](docs/RELEASE-v1.2.0-rc1.md)
+
 ## [1.1.0-rc] — 2026-12-13 (Release Candidate: Device Plane token hardening)
 
 **Offline-tested only.** This build fixes a credential leak in the Device Plane

@@ -208,9 +208,14 @@ func (a *ClovaApp) executeDeviceMCPTool(name string, args map[string]any) map[st
 				"message": "Mode Bluetooth Speaker Clova ON+ akan aktif setelah respons ini selesai.",
 			}
 		}
-		// Disable Bluetooth immediately (audio is already paused during voice turn)
-		a.pendingBTAction.Store(-1) // -1 = disable BT
-		go a.setBluetoothMode(false)
+		// Disable Bluetooth immediately (audio is already paused during voice turn);
+		// suppress Dewi clip here so Xiaozhi TTS provides single feedback.
+		if a.btActive.Load() || a.State() == StateBluetooth {
+			a.pendingBTAction.Store(-1) // -1 = disable BT (fallback Dewi only if TTS had 0 audio frames)
+		} else {
+			a.pendingBTAction.Store(0)
+		}
+		go a.setBluetoothModeWithFeedback(false, false)
 		return map[string]any{
 			"ok":      true,
 			"enabled": false,

@@ -487,7 +487,7 @@ var clovaReleasePath = "/etc/clova-release"
 
 // compiledInClovaVersion is only a fallback for a device whose release file is
 // missing or unreadable; it should track internal/edition.Version.
-const compiledInClovaVersion = "1.1"
+const compiledInClovaVersion = "1.2.0-rc1"
 
 func clovaVersion() string {
 	b, err := os.ReadFile(clovaReleasePath)
@@ -1369,7 +1369,8 @@ func (a *ClovaApp) wsReadLoop(conn *websocket.Conn) {
 			if isCurrent {
 				st := a.State()
 				if st != StateStandby && st != StateGoodbye && st != StateBluetooth && st != StateMediaPlaying {
-					fmt.Printf("[WS] Koneksi selesai/terputus saat %s (session_id=%s, err=%v) -> kembali idle\n", st, closedSID, err)
+					fmt.Printf("[WS] Koneksi selesai/terputus saat %s (session_id=%s, err=%s) -> kembali idle\n",
+						st, closedSID, scrubSecrets(err.Error(), a.wsURL, redactURL(a.wsURL), a.wsToken))
 					a.player.StopStream()
 					a.returnToIdleState()
 				}
@@ -1430,11 +1431,18 @@ func (a *ClovaApp) wsReadLoop(conn *websocket.Conn) {
 			case "stop":
 				a.player.StopStream()
 				fmt.Printf("[XIAOZHI (TTS:stop)] (frames=%d)\n", opusFrames)
-				// 1. If voice command requested Bluetooth ON, switch cleanly right after confirmation TTS!
-				if a.pendingBTAction.Swap(0) == 1 {
+				// 1. Voice Bluetooth ON/OFF: keep single feedback (Xiaozhi TTS when audible, Dewi fallback only if 0 TTS frames).
+				switch a.pendingBTAction.Swap(0) {
+				case 1:
 					a.closeWS()
-					go a.setBluetoothMode(true)
+					go a.setBluetoothModeWithFeedback(true, opusFrames == 0)
 					continue
+				case -1:
+					if opusFrames == 0 {
+						a.btNotifyMu.Lock()
+						a.playBTClip(btVoiceExitPCM)
+						a.btNotifyMu.Unlock()
+					}
 				}
 				// 2. If radio/music/playlist was started or resumed during this turn,
 				// immediately close AI conversation and enter MEDIA_PLAYING (no FOLLOWUP mic open!).
@@ -1443,7 +1451,7 @@ func (a *ClovaApp) wsReadLoop(conn *websocket.Conn) {
 					continue
 				}
 				// Wait 450ms echo guard after speaker finishes draining before opening follow-up
-				time.Sleep(450 * time.Millisecond)
+				time.Sleep(vadTTSStopEchoGuardMs * time.Millisecond)
 				if a.State() == StateSpeaking {
 					a.touchValidActivity()
 					a.setState(StateFollowUp)
@@ -1519,7 +1527,7 @@ func (a *ClovaApp) startSession(withGreeting bool, reason string) {
 	}
 
 	if err := <-wsErrCh; err != nil {
-		fmt.Printf("[WS] Gagal koneksi on-demand: %v\n", err)
+		fmt.Printf("[WS] Gagal koneksi on-demand: %s\n", scrubSecrets(err.Error(), a.wsURL, redactURL(a.wsURL), a.wsToken))
 		setLED("yellow")
 		time.Sleep(800 * time.Millisecond)
 		a.returnToIdleState()
@@ -1584,6 +1592,10 @@ func (a *ClovaApp) ensureExitBluetoothForGenius() {
 }
 
 func (a *ClovaApp) setBluetoothMode(enable bool) {
+	a.setBluetoothModeWithFeedback(enable, true)
+}
+
+func (a *ClovaApp) setBluetoothModeWithFeedback(enable bool, announce bool) {
 	if !a.btBusy.CompareAndSwap(false, true) {
 		fmt.Println("[BT] Transisi Bluetooth sedang berjalan, abaikan tekan ganda")
 		return
@@ -1596,12 +1608,16 @@ func (a *ClovaApp) setBluetoothMode(enable bool) {
 		}
 		fmt.Println("[BT] Masuk mode Bluetooth Speaker (Clova ON+) ...")
 		a.btMuted.Store(false)
-		a.media.Stop(true) // stop Genius music cleanly before BT takes speaker
+		if a.media != nil {
+			a.media.Stop(true) // stop Genius music cleanly before BT takes speaker
+		}
 		a.setState(StateBluetooth)
 		a.player.AbortStream()
 		a.closeWS()
-		// Dewi: "Mode Bluetooth aktif. Ponsel dapat terhubung." (sebelum mixer dilepas ke BlueALSA)
-		a.playBTClip(btVoiceActivePCM)
+		if announce {
+			// Dewi: "Mode Bluetooth aktif. Ponsel dapat terhubung." (sebelum mixer dilepas ke BlueALSA)
+			a.playBTClip(btVoiceActivePCM)
+		}
 		a.player.mixer.SetSuspended(true)
 		out, err := exec.Command(btCtlPath(), "start").CombinedOutput()
 		if err != nil {
@@ -1627,8 +1643,10 @@ func (a *ClovaApp) setBluetoothMode(enable bool) {
 		_ = exec.Command(btCtlPath(), "stop").Run()
 		a.player.mixer.SetSuspended(false)
 		if a.State() == StateBluetooth {
-			// Dewi: "Kembali ke mode Xiaozhi."
-			a.playBTClip(btVoiceExitPCM)
+			if announce {
+				// Dewi: "Kembali ke mode Xiaozhi."
+				a.playBTClip(btVoiceExitPCM)
+			}
 			a.setState(StateStandby)
 		}
 		a.btNotifyMu.Unlock()
@@ -2070,7 +2088,6 @@ func (a *ClovaApp) runMicLoop() error {
 			return fmt.Errorf("arecord ReadFull: %w", err)
 		}
 		fm := blocker.Process(rawFrame, cleanFrame)
-		rms := fm.TotalRMS
 		frameCount++
 
 		// Ignore first 1.5s (25 frames) after startup so PDM hardware DC transient settles completely
@@ -2104,55 +2121,22 @@ func (a *ClovaApp) runMicLoop() error {
 			}
 		}
 
-		if a.micMuted.Load() || a.player.RecentlyPlayed(450*time.Millisecond) {
+		if a.micMuted.Load() || a.player.RecentlyPlayed(vadRecentlyPlayedMs*time.Millisecond) {
 			voiceFrames = 0
 			continue
 		}
 
-		// Speech vs environmental-noise (rain/fan/AC) DSP classification:
-		// 1. Uses adaptive 300-3000 Hz speech-band floor (NOT frozen at 160 -> adapts cleanly in rain AND stays sensitive in quiet rooms!)
-		// 2. Requires vocal formant concentration (VoiceRatio >= 0.42), bounded high-freq hiss (HighRatio <= 0.85),
-		//    and human voiced ZCR range (0.015..0.28).
-		minVoiceOnset := math.Max(130.0, voiceFloor*2.35)
-		minVoiceCont := math.Max(105.0, voiceFloor*1.85)
-		voiceSNR := fm.VoiceRMS / math.Max(voiceFloor, 30.0)
-		isVoicedSpeech := fm.VoiceRMS > minVoiceOnset &&
-			fm.VoiceRatio >= 0.42 &&
-			fm.HighRatio <= 0.85 &&
-			fm.ZCR >= 0.015 && fm.ZCR <= 0.28
-		isActiveSpeech := isVoicedSpeech || (fm.VoiceRMS > minVoiceCont && fm.VoiceRatio >= 0.36 && fm.ZCR <= 0.34)
-		isBroadbandNoise := fm.ZCR > 0.28 || fm.HighRatio > 0.85 || fm.VoiceRatio < 0.40
-
-		updateAmbientFloors := func() {
-			// Track broadband noiseFloor (range 30..1200)
-			if rms < noiseFloor {
-				noiseFloor = 0.90*noiseFloor + 0.10*rms
-			} else if !isVoicedSpeech || isBroadbandNoise {
-				noiseFloor = 0.94*noiseFloor + 0.06*rms
-			}
-			if noiseFloor < 30.0 {
-				noiseFloor = 30.0
-			} else if noiseFloor > 1200.0 {
-				noiseFloor = 1200.0
-			}
-			// Track speech-band voiceFloor (range 25..1000)
-			if fm.VoiceRMS < voiceFloor {
-				voiceFloor = 0.90*voiceFloor + 0.10*fm.VoiceRMS
-			} else if !isVoicedSpeech || isBroadbandNoise {
-				voiceFloor = 0.94*voiceFloor + 0.06*fm.VoiceRMS
-			}
-			if voiceFloor < 25.0 {
-				voiceFloor = 25.0
-			} else if voiceFloor > 1000.0 {
-				voiceFloor = 1000.0
-			}
-		}
+		// Speech vs environmental-noise (rain/fan/AC) DSP classification (see vad.go).
+		vd := classifyVADFrame(fm, voiceFloor)
+		isVoicedSpeech := vd.isVoicedSpeech
+		isActiveSpeech := vd.isActiveSpeech
+		allowGlobalUpward := !vd.isVoicedSpeech || vd.isBroadbandNoise
 
 		switch st {
 		case StateStandby, StateMediaPlaying, StateBluetooth:
 			// Update adaptive noise floors when truly idle (NEVER during media/BT playback!)
 			if st == StateStandby && !a.media.IsActive() {
-				updateAmbientFloors()
+				updateAmbientFloors(&noiseFloor, &voiceFloor, fm, allowGlobalUpward)
 			}
 			// Feed microWakeWord ONLY (NO STT/VAD active in Standby, MediaPlaying, or Bluetooth!)
 			if kwsIn != nil {
@@ -2171,9 +2155,6 @@ func (a *ClovaApp) runMicLoop() error {
 			hasSpokenInTurn = false
 
 		case StateFollowUp:
-			// Continue tracking adaptive rain/room noise floor during FOLLOWUP when not speaking!
-			updateAmbientFloors()
-
 			// Maintain 360ms pre-roll ring buffer
 			cp := make([]byte, frameBytes)
 			copy(cp, cleanFrame)
@@ -2193,30 +2174,20 @@ func (a *ClovaApp) runMicLoop() error {
 				continue
 			}
 
-			// Ignore first 300ms after entering FOLLOWUP so room tail of Clova's own TTS never retriggers
-			if time.Since(time.Unix(0, a.stateSinceNs.Load())) < 300*time.Millisecond {
-				voiceFrames = 0
-				continue
-			}
-
-			// Detect sustained human follow-up speech (4 consecutive 60ms voiced frames = 240ms)
-			if isVoicedSpeech {
-				voiceFrames++
-				if voiceFrames >= 4 {
-					fmt.Printf("[VAD] FollowUp suara manusia (vRMS=%.0f vFloor=%.0f snr=%.1fx ratio=%.2f hi=%.2f zcr=%.2f)\n",
-						fm.VoiceRMS, voiceFloor, voiceSNR, fm.VoiceRatio, fm.HighRatio, fm.ZCR)
-					voiceFrames = 0
-					listenFrames = 0
-					listenSpeechFrames = 4
-					listenSilentFrames = 0
-					hasSpokenInTurn = true
-					pr := make([][]byte, len(preRoll))
-					copy(pr, preRoll)
-					preRoll = preRoll[:0]
-					a.beginListening("followUp", pr)
-				}
-			} else {
-				voiceFrames = 0
+			// FOLLOWUP-only tuned VAD (minRMS=110, 2.0x noise floor, VoiceRatio>=0.38, 3 frames=180ms)
+			// with 300ms post-entry echo guard and rain/fan adaptive floor tracking.
+			sinceEnterMs := time.Since(time.Unix(0, a.stateSinceNs.Load())).Milliseconds()
+			if triggered, fvd := stepFollowUpVAD(&voiceFrames, &noiseFloor, &voiceFloor, fm, sinceEnterMs); triggered {
+				fmt.Printf("[VAD] FollowUp suara manusia (vRMS=%.0f vFloor=%.0f snr=%.1fx ratio=%.2f hi=%.2f zcr=%.2f)\n",
+					fm.VoiceRMS, voiceFloor, fvd.voiceSNR, fm.VoiceRatio, fm.HighRatio, fm.ZCR)
+				listenFrames = 0
+				listenSpeechFrames = followUpVADRequiredFrames
+				listenSilentFrames = 0
+				hasSpokenInTurn = true
+				pr := make([][]byte, len(preRoll))
+				copy(pr, preRoll)
+				preRoll = preRoll[:0]
+				a.beginListening("followUp", pr)
 			}
 
 		case StateListening:
@@ -2238,7 +2209,7 @@ func (a *ClovaApp) runMicLoop() error {
 					listenSilentFrames++
 				} else {
 					// Track ambient rain floor even while waiting for user to start speaking
-					updateAmbientFloors()
+					updateAmbientFloors(&noiseFloor, &voiceFloor, fm, allowGlobalUpward)
 				}
 			}
 
@@ -2361,16 +2332,16 @@ func main() {
 	var ota *OTAResponse
 	var err error
 	for attempt := 1; attempt <= 5; attempt++ {
-		fmt.Printf("[OTA] Menghubungi %s (percobaan %d) ...\n", cfg.OTAURL, attempt)
+		fmt.Printf("[OTA] Menghubungi %s (percobaan %d) ...\n", redactURL(cfg.OTAURL), attempt)
 		ota, err = checkOTA(cfg.OTAURL, devID, cliID)
 		if err == nil {
 			break
 		}
-		fmt.Printf("[OTA] Gagal: %v — coba lagi dalam 3s\n", err)
+		fmt.Printf("[OTA] Gagal: %s — coba lagi dalam 3s\n", scrubSecrets(err.Error(), cfg.OTAURL, redactURL(cfg.OTAURL), ""))
 		time.Sleep(3 * time.Second)
 	}
 	if err != nil {
-		fmt.Printf("[OTA] Fatal: %v\n", err)
+		fmt.Printf("[OTA] Fatal: %s\n", scrubSecrets(err.Error(), cfg.OTAURL, redactURL(cfg.OTAURL), ""))
 		os.Exit(1)
 	}
 	if cfg.WSURL != "" {
@@ -2390,7 +2361,7 @@ func main() {
 		_ = os.Remove("/tmp/xiaozhi-activation.json")
 	}
 	fmt.Printf("[OTA] WebSocket URL: %s token=(%s) mqtt_ep=%s mqtt_client=%s (mode on-demand, nol idle drop)\n",
-		ota.WebSocket.URL, tokenDigest(ota.WebSocket.Token), ota.MQTT.Endpoint, ota.MQTT.ClientID)
+		redactURL(ota.WebSocket.URL), tokenDigest(ota.WebSocket.Token), ota.MQTT.Endpoint, ota.MQTT.ClientID)
 
 	greetRaw, _ := os.ReadFile("/opt/xiaozhi/sounds/greet.raw")
 	byeRaw, _ := os.ReadFile("/opt/xiaozhi/sounds/goodbye.raw")
@@ -2408,12 +2379,12 @@ func main() {
 		player:                NewAudioPlayer(),
 		greetRaw:              greetRaw,
 		byeRaw:                byeRaw,
-		idleStandbySec:        envIntDef("IDLE_STANDBY_TIMEOUT", 30),
+		idleStandbySec:        envIntDef("IDLE_STANDBY_TIMEOUT", defaultIdleStandbySec),
 		processingWatchdogSec: envIntDef("PROC_WATCHDOG_SEC", 40),
 		wakeWaitMs:            envIntDef("WAKE_WAIT_MS", 8000),
 		silenceMs:             envIntDef("SILENCE_STOP_MS", 1200),
 		maxUtteranceMs:        envIntDef("MAX_UTTERANCE_MS", 25000),
-		micGain:               envFloatDef("MIC_GAIN", 2.5),
+		micGain:               envFloatDef("MIC_GAIN", defaultMicGain),
 		wakeCh:                make(chan string, 4),
 		btnOCh:                make(chan struct{}, 4),
 		btVolCh:               make(chan int, 2),

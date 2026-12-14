@@ -33,10 +33,17 @@ func btCtlPath() string {
 	return "/opt/bt/bin/clova-bt-ctl"
 }
 
+// playBTClipHook overrides playback in offline unit tests (nil in production).
+var playBTClipHook func(pcm []byte)
+
 // playBTClip plays a notification clip through the AI mixer (which applies device volume).
 // The caller decides whether the mixer is suspended.
 func (a *ClovaApp) playBTClip(pcm []byte) {
 	if len(pcm) == 0 {
+		return
+	}
+	if playBTClipHook != nil {
+		playBTClipHook(pcm)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)

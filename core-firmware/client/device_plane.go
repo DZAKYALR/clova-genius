@@ -100,6 +100,23 @@ var secretParamRE = regexp.MustCompile(`(?i)(token|key|secret|password)=[^&\s"']
 func scrubSecrets(s, rawURL, safeURL, token string) string {
 	if rawURL != "" && rawURL != safeURL {
 		s = strings.ReplaceAll(s, rawURL, safeURL)
+		if u, err := url.Parse(rawURL); err == nil {
+			if u.User != nil {
+				if pw, ok := u.User.Password(); ok && pw != "" {
+					s = strings.ReplaceAll(s, pw, "***")
+				}
+			}
+			for k, vals := range u.Query() {
+				switch strings.ToLower(k) {
+				case "token", "key", "secret", "password":
+					for _, v := range vals {
+						if v != "" {
+							s = strings.ReplaceAll(s, v, "***")
+						}
+					}
+				}
+			}
+		}
 	}
 	if token != "" {
 		s = strings.ReplaceAll(s, token, "***")

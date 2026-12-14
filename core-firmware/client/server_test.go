@@ -155,7 +155,7 @@ func TestBannerReportsTheVersionOfTheImageThatWasCut(t *testing.T) {
 	}
 
 	// The compiled-in fallback must track the edition the package advertises.
-	if compiledInClovaVersion != "1.1" {
-		t.Fatalf("compiledInClovaVersion is %q, but this release is v1.1", compiledInClovaVersion)
+	if compiledInClovaVersion != "1.2.0-rc1" {
+		t.Fatalf("compiledInClovaVersion is %q, but this incremental release is v1.2.0-rc1", compiledInClovaVersion)
 	}
 }
