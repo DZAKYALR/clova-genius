@@ -39,17 +39,17 @@ func TestValidateJobOptionsRequiresSSIDForFreshInstall(t *testing.T) {
 
 func TestFindRootfsAcceptsAnyShippedVersion(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"clova-xiaozhi-v1.1-rootfs.tar.gz"} {
+	for _, name := range []string{"clova-xiaozhi-v1.2-rootfs.tar.gz"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got, err := findRootfs(dir)
 	if err != nil {
-		t.Fatalf("findRootfs failed for a v1.1 rootfs: %v", err)
+		t.Fatalf("findRootfs failed for a v1.2 rootfs: %v", err)
 	}
-	if filepath.Base(got) != "clova-xiaozhi-v1.1-rootfs.tar.gz" {
-		t.Fatalf("findRootfs=%q want the v1.1 rootfs", got)
+	if filepath.Base(got) != "clova-xiaozhi-v1.2-rootfs.tar.gz" {
+		t.Fatalf("findRootfs=%q want the v1.2 rootfs", got)
 	}
 }
 

@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WIN_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 GO_BIN="${GO_BIN:-$(command -v go || echo ${CLOVA_BUILD_ROOT:-/path/to/clova-build}/go/bin/go)}"
-OUT_EXE="${1:-${CLOVA_RELEASE_STAGING:-/path/to/clova-genius/release-staging}/Clova-Xiaozhi-v1.1-Windows-x64/ClovaXiaozhiInstaller.exe}"
+OUT_EXE="${1:-${CLOVA_RELEASE_STAGING:-/path/to/clova-genius/release-staging}/Clova-Xiaozhi-v1.2-Windows-x64/ClovaXiaozhiInstaller.exe}"
 
 cd "$WIN_DIR"
 NAND_TOOL_BIN="$WIN_DIR/internal/sshflash/assets/clova-nand-tool-arm64"

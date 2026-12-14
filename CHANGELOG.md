@@ -2,6 +2,14 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
+## [1.2.0] - 2026-12-14
+
+- [Windows 10/11 x64 installer, firmware, drivers and guide](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2). ZIP SHA-256 `14c903321391caf77dcd87dc0144d667fd4f06c716b6ea725113f63c025746be`.
+- Ships the user-tested v1.2.0-rc2 ARM64 client unchanged. The release metadata reports 1.2.0.
+- Improved quiet FOLLOWUP detection with a 600 ms pre-roll, 80 RMS minimum, 1.7 times the adaptive noise floor and three 60 ms frames. Global gain remains 2.5.
+- Removed duplicate Bluetooth mode confirmations and retained separate connection notifications. Device Plane supports Bearer credentials and masks secrets in connection logs.
+- Verified 51 installer tests, Windows x64 vet, reproducible EXE, 41 package checks and all 2,137 rootfs entries against the v1.1.0-rc2 base. Only the client and release metadata changed. Full Windows-to-NAND installation remains untested on hardware.
+
 ## [1.2.0-rc2] - 2026-12-14
 
 - Tune quiet FOLLOWUP detection, extend pre-roll to 600 ms and count speech immediately after handoff.
@@ -14,7 +22,7 @@ All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional 
 - Extended secret redaction and added DSP replay, WebSocket and Bluetooth regression tests.
 - [Incremental client release notes](docs/RELEASE-v1.2.0-rc1.md)
 
-## [1.1.0-rc] — 2026-12-13 (Release Candidate: Device Plane token hardening)
+## [1.1.0-rc2] — 2026-12-13 (Release Candidate: Device Plane token hardening)
 
 **Offline-tested only.** This build fixes a credential leak in the Device Plane
 client. It is verified by unit tests, a reproducible build and the package audit,

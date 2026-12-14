@@ -8,7 +8,7 @@ so a stale rootfs, a checksum that no longer matches, an installer that still
 says v1.0, or a model that regressed to the upstream cutoff is caught here
 rather than on a user's device.
 
-    python3 scripts/audit_release_package.py /path/to/Clova-Xiaozhi-v1.1-Windows-x64.zip
+    python3 scripts/audit_release_package.py /path/to/Clova-Xiaozhi-v1.2-Windows-x64.zip
 
 Exit code is non-zero if any check fails.
 """
@@ -37,10 +37,8 @@ RELEASE_KWS_STDIN_PREFIX = "859a969b"
 # device flashed from it could not switch back to Alexa. Pin the fixed build
 # (the binary that runs on Clova #1) so a stale copy cannot ship again.
 EXPECTED_CLOVA_WIFI = "621996736161df6762690ece1b92fdfe3fd6ace93b482709df0c2edfa40660a9"
-# Same idea for the client, but this is a release candidate: the security fix
-# below is verified by unit tests and a reproducible build, not yet by a cold
-# boot on hardware (the frozen b4a6797b build is the last one flashed).
-EXPECTED_CLIENT = "29e81dc4e8c8c0328c2592a3443169fb52b87da44c34201abd01e81d4db58fd7"
+# Exact client accepted on Clova ON+ with the RC2 follow-up tuning.
+EXPECTED_CLIENT = "9a1a67c0259a342f7022e1f53bbb80b64fdcce3e019a2fafb783c52fbcee1b4e"
 # The installer is fixed in place, so its digest is the only thing that
 # distinguishes the build that separates a healthy RAM session from a NAND ECC
 # finding, that finds the audit report inside the backup root, that compares only
@@ -48,7 +46,7 @@ EXPECTED_CLIENT = "29e81dc4e8c8c0328c2592a3443169fb52b87da44c34201abd01e81d4db58
 # identity partition (mtd2/nv_ro) instead of the marginal bootloader dump (mtd0),
 # from the ones that reported "RAM Boot Only gagal", blocked every write, or
 # called a verified backup of this very unit a backup of another device.
-EXPECTED_INSTALLER = "464a8a5aff3c891312e6ec01083ebbc0189c2e7a443c62676ab68f040c7f578a"
+EXPECTED_INSTALLER = "a9969d71911fe60e2db45be68a8846a30da4c0dc2689afd5bc32de019f9b99af"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",
@@ -118,12 +116,13 @@ def main(target):
 
     print("[AUDIT] package layout")
     expected_files = {
-        "ClovaXiaozhiInstaller.exe", "README-WINDOWS.txt", "RELEASE-NOTES-v1.1.md",
+        "ClovaXiaozhiInstaller.exe", "README-WINDOWS.txt", "RELEASE-NOTES-v1.2.md",
         "LICENSES.txt", "drivers/zadig-2.9.exe", "firmware/SHA256SUMS.txt",
-        "firmware/clova-xiaozhi-v1.1-rootfs.tar.gz",
+        "firmware/clova-xiaozhi-v1.2-rootfs.tar.gz",
     } | {"firmware/" + b for b in BOOT_CHAIN}
     if is_zip:
         present = {n[len(root):] for n in zf.namelist() if not n.endswith("/")}
+        check("no duplicate zip entries", len(zf.namelist()) == len(set(zf.namelist())))
         check("only the expected files are present", present == expected_files,
               f"missing={sorted(expected_files - present)} extra={sorted(present - expected_files)}")
     else:
@@ -131,14 +130,15 @@ def main(target):
         for dirpath, _, filenames in os.walk(target):
             for fn in filenames:
                 present.add(os.path.relpath(os.path.join(dirpath, fn), target))
+        check("no duplicate zip entries", len(zf.namelist()) == len(set(zf.namelist())))
         check("only the expected files are present", present == expected_files,
               f"missing={sorted(expected_files - present)} extra={sorted(present - expected_files)}")
 
     print("[AUDIT] installer binary")
     exe = read("ClovaXiaozhiInstaller.exe")
     check("is a Windows PE64 executable", exe[:2] == b"MZ" and b"PE\x00\x00" in exe[:1024])
-    check("embeds v1.1 and never v1.0",
-          exe.count(b"Clova Xiaozhi Edition v1.1") >= 1
+    check("embeds v1.2 and never v1.0",
+          exe.count(b"Clova Xiaozhi Edition v1.2") >= 1
           and exe.count(b"Clova Xiaozhi Edition v1.0") == 0)
     check("finds the rootfs by pattern, not a pinned filename",
           b"clova-xiaozhi-*-rootfs.tar.gz" in exe
@@ -170,7 +170,7 @@ def main(target):
         if line.strip():
             digest, _, name = line.partition("  ")
             listed[name.strip()] = digest.strip()
-    want = set(BOOT_CHAIN) | {"clova-xiaozhi-v1.1-rootfs.tar.gz"}
+    want = set(BOOT_CHAIN) | {"clova-xiaozhi-v1.2-rootfs.tar.gz"}
     check("SHA256SUMS covers every firmware file", set(listed) == want, str(sorted(listed)))
     for name, digest in listed.items():
         check(f"SHA256SUMS correct for {name}",
@@ -189,7 +189,7 @@ def main(target):
         print(f"  SKIP  v1.0 reference folder not present ({ref_dir})")
 
     print("[AUDIT] rootfs contents")
-    rootfs = read("firmware/clova-xiaozhi-v1.1-rootfs.tar.gz")
+    rootfs = read("firmware/clova-xiaozhi-v1.2-rootfs.tar.gz")
     with tarfile.open(fileobj=io.BytesIO(rootfs), mode="r:gz") as tar:
         members = {m.name.lstrip("./"): m for m in tar.getmembers()}
         names = [m.name for m in tar.getmembers()]
@@ -217,9 +217,14 @@ def main(target):
               hashlib.sha256(blob("opt/clova-wifi/bin/clova-wifi")).hexdigest()
               == EXPECTED_CLOVA_WIFI)
 
-        check("ships the security-hardened client (offline-tested, not yet flashed)",
+        check("ships the hardware-tested RC2 client",
               hashlib.sha256(blob("usr/local/bin/clova-xiaozhi-v2")).hexdigest()
               == EXPECTED_CLIENT)
+
+        check("one verified Xiaozhi startup supervisor",
+              [n for n in members if n.startswith("etc/init.d/S99xiaozhi")] == ["etc/init.d/S99xiaozhi"]
+              and hashlib.sha256(blob("etc/init.d/S99xiaozhi")).hexdigest()
+              == "2b59c285df6ca817a71afbf90e0bb67c7fd295bd0ce9ae44e53b909839ac6c61")
 
         for name in MUST_BE_ABSENT:
             check(f"absent: {name}", name not in members)
@@ -227,8 +232,8 @@ def main(target):
         release = blob("etc/clova-release")
         # The client banner prints whatever CLOVA_VERSION says, so this file is
         # the single source of truth for the version a device reports at boot.
-        check("CLOVA_VERSION is 1.1.0 (the boot banner reads this file)",
-              b'CLOVA_VERSION="1.1.0"' in release)
+        check("CLOVA_VERSION is 1.2.0 (the boot banner reads this file)",
+              b'CLOVA_VERSION="1.2.0"' in release)
         check("both wake words are advertised",
               b'CLOVA_WAKE_WORDS="alexa,jarvis"' in release)
         check("default wake word is alexa",
