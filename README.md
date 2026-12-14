@@ -11,7 +11,7 @@ Firmware **Clova Xiaozhi Edition v1.0** dan **Native Windows 10/11 64-bit GUI In
   </tr>
   <tr>
     <td align="center"><a href="docs/images/clova-on-plus.jpg"><img src="docs/images/clova-on-plus.jpg" alt="Speaker Clova ON+ dengan LED hijau" width="135"></a></td>
-    <td align="center"><a href="docs/images/windows-installer-v1.0.png"><img src="docs/images/windows-installer-v1.0.png" alt="Tampilan Clova Xiaozhi Installer v1.0 di Windows" width="180"></a></td>
+    <td align="center"><a href="docs/images/windows-installer-v1.1-startup-audio-rc-r2.jpg"><img src="docs/images/windows-installer-v1.1-startup-audio-rc-r2.jpg" alt="Tampilan Clova Xiaozhi Installer v1.1 Startup Audio RC r2 di Windows" width="180"></a></td>
   </tr>
 </table>
 
