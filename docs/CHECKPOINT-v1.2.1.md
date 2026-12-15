@@ -252,6 +252,69 @@ menghentikan BT dengan bersih), supervisor menghidupkannya lagi; LED kembali hij
 (tahan tombol BT atau ucapkan "Alexa, matikan bluetooth"). Cyan saat mode Bluetooth
 idle memang sama dengan SPEAKING di baseline — jangan dianggap regresi.
 
+## Uji Tier 2 di Clova #2 — LULUS (2026-12-15)
+
+Pemilik mem-flash Tier 2 lewat **Update Firmware (pertahankan konfigurasi)** dengan
+installer `bcfdfdcc…` dan melaporkan:
+
+- **Popup tepat di tengah jendela installer** — revisi posisi berhasil.
+- Popup **hilang sendiri** saat U-Boot tertangkap.
+- **Update Firmware 100%**, tanpa error.
+- "Boot terasa lebih cepat" (lihat catatan pengukuran di bawah).
+
+Verifikasi read-only lewat SSH (tidak ada tulis NAND, tidak ada restart):
+
+**Identitas & konfigurasi dipertahankan** — inilah yang harus dibuktikan Tier 2:
+
+| | Tier 1 | Tier 2 | |
+|---|---|---|---|
+| `CLOVA_VERSION` | 1.2.1 | 1.2.1 | ✓ |
+| MAC `wlan0` | `d4:12:43:87:5b:ea` | `d4:12:43:87:5b:ea` | ✓ |
+| `device_id` | `d4:12:43:87:5b:ea` | sama | ✓ |
+| `client-id` | `104e1a24-…a78e6` | sama | ✓ |
+| `volume` | 20 | 20 | ✓ |
+| `config.json` | device_name, plane URL, ota_url | sama | ✓ |
+| aktivasi | sudah teraktivasi | sudah teraktivasi | ✓ |
+| `mtd4` (MAC/identitas) | `d0558d42…` | `d0558d42…` | ✓ |
+
+**Fungsi hidup** (dari `/tmp/xiaozhi-live.log`, 0 baris error):
+
+- Wake word `ALEXA` terdeteksi saat STANDBY → GREETING ("Iya?") → LISTENING →
+  PROCESSING → GOODBYE → STANDBY; handshake WS `OK on-demand`.
+- LED `0/200/0` = **hijau STANDBY**; Bluetooth mati saat idle (sesuai baseline).
+- SSH native hidup: `/opt/ssh/sbin/dropbear` di `:22` (bukan BusyBox).
+- 16 prompt Wi-Fi ada di `/opt/clova-wifi/voice/`; preset EQ Bluetooth terkunci.
+- Klien `a94e89e6…` (hash yang dipatok gerbang).
+
+**Perbandingan terukur Tier 1 vs Tier 2** (12 sampel × 10 s, `device_metrics.sh`):
+
+| metrik | Tier 1 | Tier 2 | selisih |
+|---|---|---|---|
+| entri rootfs | 2155 | 1195 | −960 |
+| **UBIFS terpakai** | 81.348 kB (**85%**) | 46.540 kB (**48%**) | **−34.808 kB (−34 MB, −37 poin)** |
+| UBIFS tersedia | 14.644 kB | 49.452 kB | **+34.808 kB (3,4×)** |
+| entri pohon vendor | 1055 | 95 | −960 |
+| ukuran pohon vendor | 48.468 kB | 368 kB | −48.100 kB |
+| **waktu klien mulai** | 00:00:31 | 00:00:31 | **0 detik** |
+| Mem terpakai | 103 MB | 81 MB | **−22 MB** |
+| **Mem bebas** | 9 MB | 31 MB | **+22 MB (3,4×)** |
+| RSS klien | 10.424 kB | 10.236 kB | −188 kB (−1,8%) |
+| stabilitas 12 sampel | datar, klien hidup | datar, klien hidup | — |
+
+**Catatan jujur soal "boot terasa lebih cepat":** angka yang bisa diukur —
+waktu dari boot sampai klien jalan — **identik** (`00:00:31` di kedua tier).
+Yang benar-benar berubah adalah **RAM bebas 9 MB → 31 MB (3,4×)**; dengan 9 MB
+bebas, page cache dan alokasi sering tertekan, dan itu terasa sebagai lag.
+Jadi persepsi pemilik masuk akal, tetapi bukan karena boot lebih cepat
+melainkan karena **jauh lebih banyak memori bebas**. Penyimpanan juga
+85% → 48%, jadi tidak ada lagi kekhawatiran ruang UBIFS.
+
+**Caveat pengukuran:** baseline Tier 1 diambil pada uptime 2176 s (36 menit),
+Tier 2 pada uptime 165 s (2,75 menit) — perbandingan `loadavg` belum
+apple-to-apple (15 menit Tier 2 masih mencerminkan boot baru). Ukur ulang setelah
+tiga cold boot untuk loadavg yang setara. Angka penyimpanan dan memori tidak
+terpengaruh caveat ini.
+
 ## Uji GUI Windows tangkapan USB — LULUS (2026-12-15)
 
 Pemilik menjalankan installer di Windows dan melaporkan **berhasil**:
@@ -280,6 +343,11 @@ nyata: installer menunggu perangkat, bukan sebaliknya.
 
 Tidak ada perubahan pada backend USB Capture, RAM Boot, ECC, atau firmware.
 Satu-satunya perubahan di luar GUI adalah pemakaian `GetWindowRect` (user32).
+
+**Revisi posisi ini sudah diuji dan LULUS** pada jalur Tier 2 (2026-12-15):
+pemilik mengonfirmasi popup **tepat di tengah jendela installer**, tetap
+**hilang sendiri** saat USB tertangkap, dan Update Firmware berjalan **100%**.
+Status: posisi popup ✅ PASS, USB capture ✅ PASS.
 
 ## Tangkapan USB UX (2026-12-15) — build ulang Tier 1 + Tier 2
 
@@ -335,18 +403,15 @@ diperbarui dengan langkah uji UX baru (bagian 1) dan digest baru (bagian 8).
 
 ## Langkah berikutnya
 
-1. **Uji Tier 2** sesuai `D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1\TEST-CHECKLIST.md`
-   bagian 8, memakai `tier2\Clova-Xiaozhi-v1.2.1-Windows-x64-tier2\` (installer
-   `bcfdfdcc…`). Tier 1 sudah lulus hardware dan tersimpan sebagai fallback di
-   `tier1-hardware-tested\` (`e3b76a4d…`).
-   Urutan: **Update Firmware (pertahankan konfigurasi)** → pastikan aktivasi,
-   Wi-Fi, identitas, dan pairing utuh → tiga cold boot (catat detik mulai klien
-   dari `/tmp/xiaozhi-live.log`) → ulangi verifikasi fungsi (bagian 7) → ukur
-   dengan `scripts/device_metrics.sh tier2 192.168.1.31 12 10` → bandingkan
-   dengan `scripts/metrics-tier1.txt` (RAM, waktu boot, penyimpanan, stabilitas).
-   Konfirmasi ulang juga **revisi posisi popup** (bagian 1 checklist).
-2. Bila satu fungsi Tier 2 rusak: **kembali ke Tier 1** lewat Update Firmware
-   dengan ZIP fallback. Jangan lanjut ke Tier 4 atau publikasi.
+1. ✅ **Tier 2 ter-flash dan lulus verifikasi read-only** (2026-12-15) — identitas,
+   aktivasi, Wi-Fi, konfigurasi, dan fungsi semua utuh; lihat bagian "Uji Tier 2
+   di Clova #2". Penyimpanan 85% → 48%, RAM bebas 9 MB → 31 MB.
+2. **Tiga cold boot** untuk mengukur ulang `loadavg` pada uptime yang setara
+   (baseline Tier 1 diambil pada uptime 36 menit, Tier 2 pada 2,75 menit) dan
+   memastikan tidak ada regresi setelah beberapa siklus daya. Catat detik mulai
+   klien dari `/tmp/xiaozhi-live.log` tiap boot; jalankan
+   `scripts/device_metrics.sh tier2 192.168.1.31 12 10` setelah boot terakhir.
+   Tier 1 tetap fallback di `tier1-hardware-tested\` (`e3b76a4d…`).
 3. Tutup temuan G–K di [`BACKLOG-v1.2.1.md`](BACKLOG-v1.2.1.md) sebelum publikasi apa pun.
 4. Putuskan desain Tier 4 (pohon vendor dari perangkat pengguna) dan nasib 3 GitHub Release lama yang memuat kunci vendor — **belum ada penghapusan**.
 5. Bila lulus dan disetujui pemilik: terbitkan GitHub Release v1.2.1, lalu sinkronkan `main` dengan menyimpan dokumen yang relevan.
