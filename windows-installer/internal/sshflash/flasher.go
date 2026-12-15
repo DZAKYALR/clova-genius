@@ -1543,7 +1543,15 @@ func vendorRequireList() string {
 func vendorKeepScript() string {
 	return `
 # Tier 4: this package ships no vendor tree, so the device's own tree is the
-# only copy. Refuse before wiping if the files the boot chain reads are absent.
+# only copy. A run interrupted between the park and the restore leaves the tree
+# at .clova-vendor with system/workdir gone, so put it back first and a retry
+# heals instead of refusing.
+if [ ! -e /mnt/sys/system/workdir ] && [ -e /mnt/sys/.clova-vendor ]; then
+  mkdir -p /mnt/sys/system
+  mv /mnt/sys/.clova-vendor /mnt/sys/system/workdir
+fi
+rm -rf /mnt/sys/.clova-vendor
+# Refuse before wiping if the files the boot chain reads are absent.
 for f in` + vendorRequireList() + `; do
   [ -e "/mnt/sys/$f" ] || { echo "VENDOR_TREE_MISSING:$f"; exit 1; }
 done

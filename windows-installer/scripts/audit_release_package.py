@@ -61,9 +61,9 @@ EXPECTED_CLIENT = "a94e89e67ee33a4df721510459b15927c3cfa40b1ebb30f83ba24822b3b07
 # Tier 2 package is frozen at the installer that passed three cold boots, and
 # rebuilding it would silently swap the artifact the hardware test certified.
 EXPECTED_INSTALLER = {
-    "1": "ccec44c8e6b4726040015d2dfeba5482541ad350e5814a02cb3284c5eeeac02b",
+    "1": "5d89d5f291fcd706b948117d2578fbb89597e4989f067c9c81a86bd23510c676",
     "2": "bcfdfdcce68459ebe57b13e819c83236aac7edbf848acabca52a1abb2c139aee",
-    "4": "ccec44c8e6b4726040015d2dfeba5482541ad350e5814a02cb3284c5eeeac02b",
+    "4": "5d89d5f291fcd706b948117d2578fbb89597e4989f067c9c81a86bd23510c676",
 }
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (

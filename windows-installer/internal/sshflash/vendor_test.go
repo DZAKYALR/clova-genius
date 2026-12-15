@@ -38,8 +38,12 @@ func TestVendorKeepRefusesBeforeTouchingAnything(t *testing.T) {
 	if !strings.Contains(s, "VENDOR_TREE_MISSING") || !strings.Contains(s, "exit 1") {
 		t.Fatalf("gate must abort when a required file is absent:\n%s", s)
 	}
-	if strings.Contains(s, "rm -rf") {
-		t.Fatalf("gate must not delete anything itself:\n%s", s)
+	// The only thing it may delete is a stale parked tree from an interrupted
+	// run; the tree itself and the partition must be untouched here.
+	for _, bad := range []string{"rm -rf /mnt/sys/*", "rm -rf /mnt/sys/system", "rm -rf /mnt/sys/.clova-vendor/../"} {
+		if strings.Contains(s, bad) {
+			t.Fatalf("gate must not delete the tree or the partition (%q):\n%s", bad, s)
+		}
 	}
 	// A rename inside the mounted partition, never a copy into the RAM session's
 	// tmpfs: the stock tree is ~48 MB and would not fit.
@@ -53,6 +57,14 @@ func TestVendorKeepRefusesBeforeTouchingAnything(t *testing.T) {
 	// which does not match dotfiles.
 	if !strings.Contains(s, "/mnt/sys/.clova-vendor") {
 		t.Fatalf("parked tree must survive `rm -rf /mnt/sys/*`, so it must be a dotfile:\n%s", s)
+	}
+	// An interrupted run leaves the tree parked and system/workdir gone, which the
+	// require loop below would refuse. Putting it back first makes a retry heal.
+	if !strings.Contains(s, "mv /mnt/sys/.clova-vendor /mnt/sys/system/workdir") {
+		t.Fatalf("a retry after an interrupted run must put the parked tree back:\n%s", s)
+	}
+	if strings.Index(s, "mv /mnt/sys/.clova-vendor /mnt/sys/system/workdir") > strings.Index(s, "VENDOR_TREE_MISSING") {
+		t.Fatalf("the tree must be put back before the require loop runs:\n%s", s)
 	}
 	for _, f := range VendorTreeRequired {
 		if !strings.Contains(s, f) {

@@ -391,7 +391,9 @@ Tidak ada perubahan pada mesin RAM Boot, firmware klien, atau proteksi NAND.
 `internal/ramboot/` tidak disentuh sama sekali.
 
 **Build ulang** (installer `bcfdfdcc…`, termasuk revisi posisi popup; gerbang
-rilis PASSED untuk kedua paket):
+rilis PASSED untuk kedua paket) — **historis, sudah digantikan** oleh build Tier 4
+di bagian "Tier 4" (Tier 1 kini `8668f195…`, installer `5d89d5f2…`); Tier 2 tetap
+beku di bawah ini:
 
 | artefak | digest |
 |---|---|
@@ -406,7 +408,7 @@ hanya installer yang berubah. Build deterministik: dibangun dua kali, digest sam
 
 **Fallback terpisah dipertahankan:** `/home/minji/clova-v12/rc121-tested/`
 (`e3b76a4d…`) adalah ZIP Tier 1 yang **sudah lulus hardware**, tidak diubah.
-Gerbang rilis sekarang mematok `bcfdfdcc…`, jadi ZIP fallback memang ditolak
+Gerbang rilis mematok installer per-tier, jadi ZIP fallback memang ditolak
 gerbang — itu benar: gerbang memutuskan apa yang boleh dipublikasikan, fallback
 adalah citra pemulihan yang tidak pernah dipublikasikan.
 
@@ -434,7 +436,10 @@ karena ia menentukan bagaimana partisi ditulis.
 nama** `/mnt/sys/system/workdir` → `/mnt/sys/.clova-vendor` (rename di dalam
 filesystem yang sama; pohon ± 48 MB tidak muat di tmpfs sesi RAM boot), lalu
 `rm -rf /mnt/sys/*` (tidak mencocokkan berkas titik, jadi pohon itu selamat),
-menulis rootfs baru, dan mengembalikannya.
+menulis rootfs baru, dan mengembalikannya. Bila proses terputus di antara park dan
+restore, jalankan ulang melekat sendiri: pohon yang tertinggal di
+`.clova-vendor` dipulihkan lebih dulu, sehingga percobaan kedua berhasil alih-alih
+menolak.
 
 **Gerbang sebelum menulis:** tiga berkas yang benar-benar dibaca rantai boot
 diperiksa lebih dulu — `evn_amlogic.sh`, `misc/config`, `lib/alsa/alsa.conf`
@@ -456,18 +461,18 @@ berkas `require` ada di sana.
 
 | paket | tier | installer | hasil |
 |---|---|---|---|
-| `rc121t4/…-Windows-x64.zip` | 1 | `ccec44c8…` | PASSED |
-| `rc121t4/…-Windows-x64-tier4.zip` | 4 | `ccec44c8…` | PASSED |
+| `rc121t4/…-Windows-x64.zip` | 1 | `5d89d5f2…` | PASSED |
+| `rc121t4/…-Windows-x64-tier4.zip` | 4 | `5d89d5f2…` | PASSED |
 | `rc121t23/…-Windows-x64-tier2.zip` | 2 | `bcfdfdcc…` | PASSED |
 
 Artefak Tier 4 (di luar repo, `/home/minji/clova-v12/rc121t4/`):
 
 | Artefak | SHA-256 |
 |---|---|
-| `ClovaXiaozhiInstaller.exe` (jalur Tier 1 **dan** Tier 4) | `ccec44c8e6b4726040015d2dfeba5482541ad350e5814a02cb3284c5eeeac02b` |
-| Tier 1 — `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `0ae652e973968344298301727ff58ddcd7b7dbc41b5a5501ed6e262f1e42df69` |
-| Tier 4 — `…-Windows-x64-tier4.zip` | `2dbb820c96da9a3f46056d3edd5bcb51eafda89ac5c459bbe0817aa16709fccd` |
-| `ClovaInstallerCLI.exe` | `93a0e84b2fd297c38778230178cfc4e2a8b8d0cb81308f352ce3a1f7f0c1b632` |
+| `ClovaXiaozhiInstaller.exe` (jalur Tier 1 **dan** Tier 4) | `5d89d5f291fcd706b948117d2578fbb89597e4989f067c9c81a86bd23510c676` |
+| Tier 1 — `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `8668f1957a5910bee6113436bdc8e280d73e5635c24030cf57fac2211115b218` |
+| Tier 4 — `…-Windows-x64-tier4.zip` | `77f4d4e20676a126625b4e2ad4b1c6c1456bd83b2edd3a847828f8b04bae6be6` |
+| `ClovaInstallerCLI.exe` | `13a7600ea9b23b83b6f6eb712fc1428b9c711cfecd6ad4803fd305e5a23f282d` |
 
 Pemeriksaan silang Tier 4 vs Tier 1 yang sudah lulus hardware: rantai boot
 **byte-identik** (`2aaa1af5…` dtb, `7f1447e6…` vmlinuz, `d67b9978…` initrd),

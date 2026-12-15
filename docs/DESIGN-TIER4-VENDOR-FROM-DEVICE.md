@@ -214,9 +214,11 @@ system/workdir/lib/alsa/alsa.conf # evn_amlogic.sh menyalin lib/alsa ke /tmp
 ```
 
 Bila salah satu tidak ada, update **berhenti sebelum menulis NAND** dengan
-`VENDOR_TREE_MISSING:<path>`. Setelah rootfs ditulis, ketiganya diperiksa ulang
-(`VENDOR_TREE_LOST:<path>`) supaya restore yang gagal senyap tertangkap sebelum
-reboot, bukan saat boot berikutnya.
+`VENDOR_TREE_MISSING:<path>`. Sebelum pemeriksaan itu, installer memulihkan pohon
+yang tertinggal di `.clova-vendor` dari proses yang terputus, sehingga percobaan
+kedua berhasil alih-alih menolak. Setelah rootfs ditulis, ketiganya diperiksa
+ulang (`VENDOR_TREE_LOST:<path>`) supaya restore yang gagal senyap tertangkap
+sebelum reboot, bukan saat boot berikutnya.
 
 Daftar itu di-hardcode di installer, **bukan** dibaca dari manifest: manifest
 yang bisa diubah tidak boleh bisa melemahkan gerbang yang menentukan bagaimana
