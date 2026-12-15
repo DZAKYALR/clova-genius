@@ -1,7 +1,11 @@
 package sshflash
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -71,9 +75,11 @@ func (e *NANDAuditError) Guidance() string {
 	b.WriteString("Yang dibandingkan hanya bukti kerusakan blok (blok mana yang gagal membaca header EC dan berapa " +
 		"kegagalannya). Tata letak UBIFS boleh berubah karena penyimpanan konfigurasi — itu normal dan tidak " +
 		"membatalkan backup.\n")
-	b.WriteString("Backup itu juga harus milik perangkat ini: installer membandingkan dump partisi identitas " +
-		"perangkat (mtd2/nv_ro, yang memuat nomor seri unit) dengan yang tersimpan di backup. Backup dari unit " +
-		"lain tetap ditolak.")
+	b.WriteString("Backup itu juga harus milik perangkat ini: installer membandingkan isi partisi identitas " +
+		"perangkat (mtd2/nv_ro, yang memuat nomor seri unit) dengan yang tersimpan di backup. Yang " +
+		"diabaikan hanya metadata UBI yang memang berubah sendiri — penghitung erase di header EC, " +
+		"setelah headernya divalidasi (magic, versi, dan CRC). Isi identitas dan header yang rusak tetap " +
+		"dibandingkan, sehingga backup dari unit lain tetap ditolak.")
 	return b.String()
 }
 
@@ -145,15 +151,62 @@ const (
 	backupManifestName = "SHA256SUMS.txt"
 )
 
+// ubiECHeaderSize is the size of a UBI erase-counter header, which sits at the
+// start of every erase block that belongs to a UBI volume.
+const ubiECHeaderSize = 64
+
+// ubiECHeaderMagic opens a UBI erase-counter header.
+var ubiECHeaderMagic = []byte("UBI#")
+
+// ubiHeaderCRC is UBI's CRC32: the standard CRC32 over the bytes with no final
+// inversion, so it is the complement of hash/crc32's IEEE value.
+func ubiHeaderCRC(data []byte) uint32 {
+	return ^crc32.ChecksumIEEE(data)
+}
+
+// ubiIdentityDigest hashes a UBI partition dump after zeroing the only bytes that
+// legitimately change between two reads of one device: the erase counter in each
+// EC header and that header's CRC.
+//
+// A header is zeroed only once it proves it is a real UBI EC header — the magic
+// `UBI#`, version 1, and a CRC over the first 60 bytes that matches the stored
+// value. Anything else is hashed as content, so a corrupt or foreign header still
+// shows up as a difference and is never waved through as metadata.
+//
+// This is what makes mtd2 (`nv_ro`) usable as a device identity. Its content is
+// stable, but UBI rewrites the erase counter in the header whenever it touches the
+// volume, so a raw SHA256 of the partition stopped matching after Clova #2's
+// counter moved from 1 to 2 while the identity content stayed byte-identical.
+func ubiIdentityDigest(dump []byte) [sha256.Size]byte {
+	normalized := append([]byte(nil), dump...)
+	for i := 0; i+ubiECHeaderSize <= len(normalized); i++ {
+		if !bytes.Equal(normalized[i:i+4], ubiECHeaderMagic) {
+			continue
+		}
+		header := normalized[i : i+ubiECHeaderSize]
+		if header[4] != 1 {
+			continue
+		}
+		if binary.BigEndian.Uint32(header[60:64]) != ubiHeaderCRC(header[:60]) {
+			continue
+		}
+		clear(header[8:16])  // erase counter
+		clear(header[60:64]) // header CRC, which covers the counter
+	}
+	return sha256.Sum256(normalized)
+}
+
 // deviceIdentityPins lists, most trustworthy first, the manifest entries a backup
 // can use to prove it came from *this* unit, with the live read-only node each
 // must still read back as.
 //
 // mtd2 (`nv_ro`) is the identity partition. It carries the unit's own
-// `dev_serial_num`, `dev_ruid` and `hobot_id`; the installer never writes it, and
-// it reads back byte-for-byte the same on every session: the two full backups of
-// one unit pin the identical dump (5e6f7a8b…), while another unit's differs
-// (1a2b3c4d…), so it still separates one device from another.
+// `dev_serial_num`, `dev_ruid` and `hobot_id`. Its *content* is stable, but UBI
+// rewrites the erase counter in its EC header whenever it touches the volume, so
+// the raw digest is not: two full backups of one unit on Clova #2 recorded the
+// same identity content with the counter at 1 and at 2. The tie therefore compares
+// ubiIdentityDigest — which ignores that counter, after validating the header —
+// while another unit's content still differs.
 //
 // mtd0 (`bootloader_boot_ro`) is only a fallback, for backups that predate the
 // identity pin. It is the same bootloader code on every unit of this model, and
@@ -318,7 +371,8 @@ func (c *Client) proveHistoricalECC(root string, current nandAudit) (string, str
 
 // backupRecordsSameFault reports whether a verified backup is evidence about
 // *this* device: it must record the same physical damage as the live scan, and
-// its manifest must pin a partition this unit still reads back identically.
+// its manifest must pin a partition whose identity content this unit still reads
+// back.
 //
 // The device tie uses the identity partition (mtd2/nv_ro) rather than the
 // bootloader, because the bootloader digest is not reproducible — see
@@ -342,13 +396,14 @@ func (c *Client) backupRecordsSameFault(dir string, current nandAudit) (bool, st
 	}
 
 	// Tie the backup to this device. A backup is only evidence about *this* unit,
-	// so the partition the manifest pins must still read back identically here.
+	// so the partition the manifest pins must still read back with the same
+	// identity content here. The comparison ignores only the UBI erase counter,
+	// and only after validating the header; see partitionIdentityMatches.
 	for _, pin := range deviceIdentityPins {
-		expected, ok := verified[pin.file]
-		if !ok {
+		if _, ok := verified[pin.file]; !ok {
 			continue
 		}
-		same, observed, err := c.partitionDigestMatches(pin.dev, expected)
+		same, observed, err := c.partitionIdentityMatches(pin.dev, filepath.Join(dir, pin.file))
 		if err != nil {
 			return false, "", err
 		}
@@ -366,29 +421,40 @@ func (c *Client) backupRecordsSameFault(dir string, current nandAudit) (bool, st
 		backupManifestName, deviceIdentityPins[0].file)
 }
 
-// partitionDigestMatches reads a live read-only partition up to
-// deviceIdentityReadAttempts times and reports whether any read hashes to
-// expected, together with the distinct digests that were actually seen so a
-// refusal can quote the evidence instead of asserting it.
+// partitionIdentityMatches reads a live read-only partition up to
+// deviceIdentityReadAttempts times and reports whether any read carries the same
+// identity content as the dump a backup recorded, together with the distinct
+// digests that were actually seen so a refusal can quote the evidence instead of
+// asserting it.
 //
-// The pipe is under `set -o pipefail` so a failed dump fails the comparison
-// rather than hashing a partial read.
-func (c *Client) partitionDigestMatches(dev, expected string) (bool, []string, error) {
-	cmd := fmt.Sprintf("set -e; set -o pipefail; /tmp/clova-nand-tool dump-ecc %s 2>/dev/null | sha256sum", dev)
+// The comparison uses ubiIdentityDigest, so the UBI metadata that legitimately
+// moves between two reads of one device is ignored — but only after each header
+// proves it is a real UBI header. The backup file's own bytes stay pinned by
+// SHA256SUMS before this runs; this decides whether the pinned dump is *this*
+// device's, which an exact digest cannot answer once the erase counter moves.
+//
+// A failed read is an error, not a mismatch: a partial dump must never be hashed.
+func (c *Client) partitionIdentityMatches(dev, backupFile string) (bool, []string, error) {
+	recorded, err := os.ReadFile(backupFile)
+	if err != nil {
+		return false, nil, err
+	}
+	want := ubiIdentityDigest(recorded)
+	cmd := fmt.Sprintf("/tmp/clova-nand-tool dump-ecc %s 2>/dev/null", dev)
 	var seen []string
 	for attempt := 0; attempt < deviceIdentityReadAttempts; attempt++ {
-		out, err := c.Run(cmd)
-		if err != nil {
-			return false, seen, err
+		dump, _, code, err := c.RunDetailed(cmd)
+		if err != nil || code != 0 {
+			return false, seen, fmt.Errorf("gagal membaca %s (exit=%d): %v", dev, code, err)
 		}
-		digest, _, _ := strings.Cut(strings.TrimSpace(out), " ")
-		digest = strings.ToLower(strings.TrimSpace(digest))
-		if digest == "" {
+		if len(dump) == 0 {
 			continue
 		}
-		if strings.EqualFold(digest, expected) {
+		got := ubiIdentityDigest(dump)
+		if got == want {
 			return true, seen, nil
 		}
+		digest := fmt.Sprintf("%x", got)
 		if !slices.Contains(seen, digest) {
 			seen = append(seen, digest)
 		}
