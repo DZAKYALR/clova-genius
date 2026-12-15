@@ -50,7 +50,11 @@ EXPECTED_CLIENT = "a94e89e67ee33a4df721510459b15927c3cfa40b1ebb30f83ba24822b3b07
 # the USB boot-mode condition, and runs SSH natively — from the earlier builds
 # that reported "RAM Boot Only gagal", blocked every write, or called a verified
 # backup of this very unit a backup of another device.
-EXPECTED_INSTALLER = "7207a227fbdfbc9efceb8d17b61d424614342be61378ec861dd58626123ee909"
+# This build adds the USB capture UX: a modeless instruction window while the
+# installer waits for 1B8E:C003, a cancel button gated on the job phase rather
+# than the progress percentage, and a driver install serialised against the
+# capture loop so the two never fight over the same device.
+EXPECTED_INSTALLER = "e12a5605e7fea41d1d7faaf0d9b465bc1f8081fa9cf2b4001a78df66a27c48db"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",

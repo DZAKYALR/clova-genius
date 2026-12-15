@@ -252,6 +252,57 @@ menghentikan BT dengan bersih), supervisor menghidupkannya lagi; LED kembali hij
 (tahan tombol BT atau ucapkan "Alexa, matikan bluetooth"). Cyan saat mode Bluetooth
 idle memang sama dengan SPEAKING di baseline — jangan dianggap regresi.
 
+## Tangkapan USB UX (2026-12-15) — build ulang Tier 1 + Tier 2
+
+Keluhan: jendela U-Boot Clova hanya ~3 detik, jadi pengguna merasa harus mengejar
+timing antara mencolok USB dan menjalankan installer.
+
+**Audit:** mekanisme tangkapnya sudah ada dan sudah benar di backend
+(`orchestrator.waitAndCatchUBoot`) — polling SetupAPI tiap 150 ms sampai 120 detik,
+klaim + handshake otomatis tanpa klik tambahan, lanjut otomatis ke RAM Boot Only →
+RNDIS → SSH, status bertahap, timeout dengan petunjuk, retry, tanpa tulis NAND.
+Yang kurang hanya integrasi GUI-nya, dan itu diperbaiki:
+
+1. **Jendela instruksi non-blocking** (`showCapturePopup`) muncul hanya saat
+   installer benar-benar menunggu perangkat, dan tertutup sendiri begitu U-Boot
+   tertangkap atau proses selesai. Bukan `MessageBox` — itu akan memblokir thread
+   yang justru sedang menunggu. Ditampilkan dengan `SW_SHOWNOACTIVATE`, tanpa
+   tombol tutup.
+2. **BATAL** ada, dan aktif/nonaktif ditentukan oleh **tahap operasi**, bukan
+   persentase progress: `orchestrator.Phase` baru (`PhaseCapture`,
+   `PhaseWaitingUSB`, `PhaseCritical`) dilaporkan lewat `Callbacks.Phase`. Hanya
+   `PhaseCritical` (backup/checkpoint/tulis NAND pertama) mematikan BATAL.
+3. **Driver tidak bentrok dengan handshake:** klik *Install Driver WinUSB* saat
+   proses berjalan menghentikan proses dulu dan memasang driver setelah proses
+   benar-benar lepas perangkat (`pendingDriverInstall`).
+4. Status USB tetap diperbarui **selama** proses berjalan (dulu membeku).
+
+Tidak ada perubahan pada mesin RAM Boot, firmware klien, atau proteksi NAND.
+`internal/ramboot/` tidak disentuh sama sekali.
+
+**Build ulang** (installer `e12a5605…`; gerbang rilis PASSED untuk kedua paket):
+
+| artefak | digest |
+|---|---|
+| Installer | `e12a5605e7fea41d1d7faaf0d9b465bc1f8081fa9cf2b4001a78df66a27c48db` |
+| Tier 1 ZIP | `1c1f9a59da7d5df3d5c57847fb1dbff5892e64afacbb59f4ec3b873cac82d1ab` |
+| Tier 2 ZIP | `280f37860b9a234c62c1373c16199fb426cd71c82647f5d327b0799943f80826` |
+| CLI | `f2c109913182c84948e213c28cf495796c90cb3b7009ace94324eeeb45730f61` |
+
+Muatan firmware **byte-identik** dengan build Tier 1 yang sudah lulus hardware
+(`de96135a…` rootfs, `2aaa1af5…` dtb, `d67b9978…` initrd, `7f1447e6…` vmlinuz) —
+hanya installer yang berubah. Build deterministik: dibangun dua kali, digest sama.
+
+**Fallback terpisah dipertahankan:** `/home/minji/clova-v12/rc121-tested/`
+(`e3b76a4d…`) adalah ZIP Tier 1 yang **sudah lulus hardware**, tidak diubah.
+Gerbang rilis sekarang mematok `e12a5605…`, jadi ZIP fallback memang ditolak
+gerbang — itu benar: gerbang memutuskan apa yang boleh dipublikasikan, fallback
+adalah citra pemulihan yang tidak pernah dipublikasikan.
+
+Staging Windows `D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1\` disegarkan
+(`SHA256SUMS.txt` 17 entri, `sha256sum -c` semua OK) dan `TEST-CHECKLIST.md`
+diperbarui dengan langkah uji UX baru (bagian 1) dan digest baru (bagian 8).
+
 ## Langkah berikutnya
 
 1. **Unbind Clova #2** lewat xiaozhi.me (tindakan manual pemilik) — prasyarat uji
