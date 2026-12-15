@@ -2,8 +2,27 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"testing"
 )
+
+// TestDumpActivationAnnouncement writes the exact bytes the speaker would play
+// for a code, so the announcement can be auditioned on a real Clova without
+// unbinding it. Test-only: skipped unless CLOVA_ACT_DUMP is set.
+func TestDumpActivationAnnouncement(t *testing.T) {
+	code := os.Getenv("CLOVA_ACT_DUMP")
+	if code == "" {
+		t.Skip("set CLOVA_ACT_DUMP=<code> and CLOVA_ACT_OUT=<path> to write a speaker-test fixture")
+	}
+	pcm := activationAnnouncementPCM(code)
+	if len(pcm) == 0 {
+		t.Fatalf("code %q produced nothing to play", code)
+	}
+	if err := os.WriteFile(os.Getenv("CLOVA_ACT_OUT"), pcm, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%s: %d bytes (%.2f s at 48 kHz stereo)", code, len(pcm), float64(len(pcm))/4/48000)
+}
 
 func TestActivationAnnouncementReadsEveryDigitWithPauses(t *testing.T) {
 	code := "042197"

@@ -31,12 +31,38 @@ Artefak lama tidak dihapus: `win12/` (v1.2 terbit, `14c90332…`), `dist/`, `rc2
 - Tidak ada perubahan pada tag/release lama, jadi rollback v1.2 tidak diperlukan.
 - Jangan pernah menaruh backup di `/etc/init.d`.
 
+## Persiapan uji Clova #2 (2026-12-15)
+
+Clova #2 (`192.168.1.31`, MAC `d4:12:43:87:5b:ea`) dijadikan perangkat uji hardware.
+Saat backup ia menjalankan **v1.1.0**. Clova #1 tidak disentuh.
+
+- **Backup lengkap, baca-saja**: `/home/minji/clova-v12/clova2-rc1-backup-20261215`
+  (288 MB, `sha256sum -c` semua OK) — konfigurasi + identitas + MCP + kredensial
+  (116 KB) dan citra mentah `mtd0..mtd5` termasuk **`mtd3.bin` = firmware aktif**.
+  Rincian di `README.md` folder itu.
+- **Insiden**: percobaan membuat arsip tar penuh memicu OOM killer di perangkat
+  (112 MB RAM, ~5 MB bebas). `dropbear` mati; perangkat masih menjawab ping tetapi
+  port 22 menolak. Tidak ada tulis NAND, tidak ada reboot yang dijalankan.
+  **Perangkat perlu power cycle** — yang memang sudah bagian dari rencana uji.
+- **Paket uji Windows** siap di `D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1`:
+  paket RC1, `ClovaInstallerCLI.exe` (build konsol dari sumber identik, untuk uji
+  otomatis tanpa elevasi), `TEST-CHECKLIST.md`, dan `actvoice-test/` (PCM + WAV
+  pembacaan kode, termasuk kode berangka nol di depan).
+- **Native SSH di Windows: TERVERIFIKASI.** `-cli -action lan-scan` menemukan
+  Clova #1 dan Clova #2 beserta MAC-nya; pesan galat SSH menuntun; tetap jalan
+  dengan `PATH` tanpa OpenSSH. `InspectClovaOverSSH` penuh menunggu perangkat hidup.
+- **Temuan hak redistribusi**: lihat `BASE-FIRMWARE-PROVENANCE-AUDIT.md`. Paket dasar
+  yang dipakai adalah **v1.1** (bukan v1.0); dan paket kita **mendistribusikan ulang
+  biner proprietary LG/Naver/LinkPlay + kunci privat vendor `stunnel.pem`**, sementara
+  `LICENSES.md` menyatakan sebaliknya. Jangan publikasikan rilis sebelum diperbaiki.
+
 ## Langkah berikutnya
 
-1. Uji perangkat nyata: dengar pembacaan kode aktivasi (volume, kejelasan, jeda), lalu tombol O mengulang kode.
-2. Uji jalur installer: Deteksi LAN → Cek Status & Aktivasi → Salin Kode → Buka xiaozhi.me.
-3. Bila lulus dan disetujui pemilik: terbitkan GitHub Release v1.2.1, lalu sinkronkan `main` dengan menyimpan dokumen yang relevan.
-4. Item yang belum dikerjakan ada di [`BACKLOG-v1.2.1.md`](BACKLOG-v1.2.1.md).
+1. **Power cycle Clova #2** (butuh tindakan fisik pemilik) agar `dropbear` hidup kembali — ini juga langkah awal USB Boot Mode.
+2. Lanjutkan backup: buat `mtd1-system-backup.tar.gz` per-direktori (potongan kecil) setelah perangkat hidup.
+3. Uji perangkat nyata sesuai `D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1\TEST-CHECKLIST.md`: USB Boot Mode → RAM Boot Only → native SSH → pembacaan kode → (setelah disetujui) Update Firmware → aktivasi ulang → Multi-MCP Genius + Xiaozhi Indonesia.
+4. Tutup temuan G–K di [`BACKLOG-v1.2.1.md`](BACKLOG-v1.2.1.md) sebelum publikasi apa pun.
+5. Bila lulus dan disetujui pemilik: perbaiki `LICENSES.md`, terbitkan GitHub Release v1.2.1, lalu sinkronkan `main` dengan menyimpan dokumen yang relevan.
 
 ## Aturan yang masih berlaku
 

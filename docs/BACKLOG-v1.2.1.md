@@ -29,6 +29,18 @@ kata pemicu) tidak disentuh.
 | B | Alur pemasangan penuh Windows → NAND | belum pernah diuji di perangkat (warisan v1.2) |
 | C | Retry STA Wi-Fi berjenjang + backoff OTA dengan resync jam (ide upstream MNIROY v2.0.2) | perlu uji perangkat; belum terbukti kita punya bug penghapusan kredensial |
 | D | Perbaikan STT hilang pada wake/follow-up pertama (satu sesi lapangan RC2) | belum tereproduksi |
+| E | Arsip filesystem `mtd1-system-backup.tar.gz` untuk Clova #2 | perangkat OOM saat `tar` rootfs hidup; harus dibuat per-direktori setelah power cycle |
+| F | `mtd0` hanya terbaca 196 KB dari 2 MB | driver NAND Amlogic menolak baca lanjut; bootloader dilindungi installer |
+
+## Temuan yang harus ditutup sebelum publikasi
+
+| # | Item | Rujukan |
+|---|---|---|
+| G | Perbaiki klausa `LICENSES.md` yang salah ("tidak menyertakan kunci privat") | `BASE-FIRMWARE-PROVENANCE-AUDIT.md` §2e, §4.1 |
+| H | Atribusi pohon firmware vendor LG/Naver/LinkPlay (`system/workdir/**`, 45,9 MiB) | §2c, §4.2 |
+| I | Evaluasi hapus `stunnel.pem`, `ble_local_keys`, `etc/dhcpcd.secret` dari paket publik; kunci yang sudah terbit dianggap bocor | §2d, §4.4 |
+| J | Atribusi Mozilla CA bundle (MPL-2.0) | §2b, §4.3 |
+| K | Perluas `build_public_rootfs.py` dengan daftar blokir material vendor/rahasia | §4.5 |
 
 ## Tidak diadopsi dari upstream
 
