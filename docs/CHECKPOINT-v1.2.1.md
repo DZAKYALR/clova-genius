@@ -133,6 +133,13 @@ Atas instruksi pemilik, disiapkan kandidat Tier 2 terpisah dan gerbang diperkuat
   membaca pohon vendor dari perangkat pengguna (atau arsip backup), menggabungkan
   dengan overlay di PC, dan **berhenti sebelum menulis NAND** bila berkas wajib
   hilang. Rootfs perangkat tidak pernah diunggah.
+- **Backup Clova #2 lewat installer v1.2.1 (GUI) berhasil, 10/10 SHA256 PASS.**
+  Dibandingkan dengan backup 10 Des:
+  `docs/BACKUP-COMPARE-20261215-vs-20261210.md`. Ringkas: identitas MAC
+  (`d4:12:43:87:5b:ea`) tetap; mtd2 berbeda hanya pada penghitung erase UBI
+  (1→2) + CRC; ECC blok 414 `failed_delta=4` identik di kedua audit; `bad_blocks=0`
+  di semua partisi; bootloader mtd0 byte-identik; tidak ada kerusakan NAND baru.
+  Backup baru lolos seluruh syarat restore installer.
 
 ## Perbaikan bug installer: validasi per-mode (2026-12-15)
 
