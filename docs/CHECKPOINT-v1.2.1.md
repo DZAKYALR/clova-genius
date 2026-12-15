@@ -217,6 +217,41 @@ satu byte isi yang diubah tetap memisahkannya.
 alih-alih mengirim 64 byte hasil `sha256sum` di perangkat, karena normalisasi
 berjalan di sisi installer. Sekali per kandidat backup.
 
+## Audit LED "STANDBY biru muda" (2026-12-15) — bukan regresi, tidak ada perubahan kode
+
+Pemilik melaporkan LED STANDBY Clova #2 menjadi biru muda seperti SPEAKING setelah
+update Tier 1. Hasil audit: **tidak ada regresi**. Unit sedang berada di **mode
+Bluetooth Speaker**, dan warna idle mode itu memang cyan — sama dengan SPEAKING.
+
+**Bukti kode.** `git diff 96916c8..HEAD -- core-firmware/` hanya menyentuh
+`client/main.go` (5 hunk: string versi, `pendingActivationCode`, `markActivated()`
+di `startSession`, replay kode di tombol O, pengumuman saat boot),
+`client/activation_voice.go`, `client/actvoice/*.pcm`, `builder/*`, `server_test.go`.
+`setState()`, `returnToIdleState()`, `clova-led`, `clova-bt-ctl`, dan `S99xiaozhi`
+**byte-identik** dengan baseline (hash berkas di perangkat sama dengan di repo).
+Alur aktivasi baru tidak menyentuh LED maupun state machine.
+
+**Bukti log.** BT masuk **sekali** lewat perintah suara `hidupkan bluetooth`
+(`[MCP-DEV] tools/call: self.bluetooth.set_mode enabled:true`), keluar **nol kali**.
+`/tmp/clova-bt/state` = `idle` (mode aktif, ponsel terputus). Karena `btActive`
+tetap `true`, `returnToIdleState()` mengembalikan `StateBluetooth`, bukan `STANDBY` —
+jadi `[STATE] GOODBYE -> BLUETOOTH`, dan LED cyan. `STANDBY` (hijau) memang tercapai
+dan benar, tetapi hanya sebelum mode Bluetooth dinyalakan.
+
+**Bukti perangkat.** Pemetaan LED diuji langsung di Clova #2 dan benar seluruhnya:
+green `0/200/0`, blue `0/0/200`, cyan `0/200/200`, magenta `200/0/200`,
+yellow `200/200/0`, red `200/0/0`.
+
+**Pemulihan.** `clova-bt-ctl stop` saja tidak cukup — klien menyimpan `btActive`
+di memori sehingga tetap memaksa `StateBluetooth`. Klien di-`SIGTERM` (handler-nya
+menghentikan BT dengan bersih), supervisor menghidupkannya lagi; LED kembali hijau
+`0/200/0` dan bertahan. Aktivasi Clova #2 tidak terpengaruh
+(`[OTA] Perangkat sudah teraktivasi!`).
+
+**Catatan untuk Tier 2:** sebelum menilai LED, pastikan mode Bluetooth sudah keluar
+(tahan tombol BT atau ucapkan "Alexa, matikan bluetooth"). Cyan saat mode Bluetooth
+idle memang sama dengan SPEAKING di baseline — jangan dianggap regresi.
+
 ## Langkah berikutnya
 
 1. **Unbind Clova #2** lewat xiaozhi.me (tindakan manual pemilik) — prasyarat uji
