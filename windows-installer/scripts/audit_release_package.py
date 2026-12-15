@@ -53,8 +53,10 @@ EXPECTED_CLIENT = "a94e89e67ee33a4df721510459b15927c3cfa40b1ebb30f83ba24822b3b07
 # This build adds the USB capture UX: a modeless instruction window while the
 # installer waits for 1B8E:C003, a cancel button gated on the job phase rather
 # than the progress percentage, and a driver install serialised against the
-# capture loop so the two never fight over the same device.
-EXPECTED_INSTALLER = "e12a5605e7fea41d1d7faaf0d9b465bc1f8081fa9cf2b4001a78df66a27c48db"
+# capture loop so the two never fight over the same device. The instruction
+# window is owned by and centred on the installer, so it follows the monitor the
+# installer is on instead of the primary desktop.
+EXPECTED_INSTALLER = "bcfdfdcce68459ebe57b13e819c83236aac7edbf848acabca52a1abb2c139aee"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",

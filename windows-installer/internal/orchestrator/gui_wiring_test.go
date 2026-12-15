@@ -67,6 +67,12 @@ func TestGUIShowsAModelessUSBCaptureInstruction(t *testing.T) {
 	assertContains(t, s, "ui.hideCapturePopup()", "the instruction must be cleared when the job ends")
 	assertContains(t, s, "syscall.NewCallback(popupWndProc)",
 		"the popup needs its own handler; the main one quits the app on WM_DESTROY")
+	// It must sit over the installer, on the installer's monitor, and belong to
+	// it — not float free somewhere on the desktop.
+	assertContains(t, s, "procGetWindowRect.Call(ui.hwnd",
+		"the popup must be positioned from the installer window, not the desktop")
+	assertContains(t, s, "ui.hwnd, 0, ui.hInst, 0,",
+		"the installer must own the popup so it follows and closes with its owner")
 }
 
 // The driver install and the capture loop both drive the same 1B8E:C003 device.

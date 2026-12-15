@@ -252,6 +252,35 @@ menghentikan BT dengan bersih), supervisor menghidupkannya lagi; LED kembali hij
 (tahan tombol BT atau ucapkan "Alexa, matikan bluetooth"). Cyan saat mode Bluetooth
 idle memang sama dengan SPEAKING di baseline — jangan dianggap regresi.
 
+## Uji GUI Windows tangkapan USB — LULUS (2026-12-15)
+
+Pemilik menjalankan installer di Windows dan melaporkan **berhasil**:
+
+- Jendela instruksi USB Boot **muncul** saat installer menunggu perangkat.
+- Jendela **hilang sendiri** begitu U-Boot tertangkap.
+- Proses **RAM Boot langsung berjalan** setelahnya, tanpa klik tambahan.
+
+Ini menutup keluhan awal ("pengguna harus mengejar timing ~3 detik") pada jalur
+nyata: installer menunggu perangkat, bukan sebaliknya.
+
+**Revisi posisi popup (installer `bcfdfdcc…`).** Setelah uji itu, popup dipindah:
+
+- **Terpusat di jendela installer** (`GetWindowRect(ui.hwnd)`), bukan dihitung
+  dari ukuran desktop. Karena `GetWindowRect` mengembalikan koordinat layar,
+  popup otomatis muncul di **monitor tempat installer berada** — termasuk monitor
+  kedua.
+- **Installer menjadi owner popup** (`ui.hwnd` sebagai `hWndParent`). Konsekuensi:
+  popup selalu tergambar di atas jendela installer, ikut saat installer
+  dipindah/diminimize, dan **ikut tertutup bila installer ditutup** — tidak ada
+  jendela instruksi yang tertinggal saat proses dihentikan di tengah.
+- Sifat **non-blocking dan auto-close dipertahankan**: masih `WS_POPUP` modeless
+  dengan `SW_SHOWNOACTIVATE` (fokus tetap di jendela utama), masih tanpa tombol
+  tutup, masih ditutup oleh fase berikutnya (`PhaseCapture`/`PhaseCritical`) atau
+  saat job selesai.
+
+Tidak ada perubahan pada backend USB Capture, RAM Boot, ECC, atau firmware.
+Satu-satunya perubahan di luar GUI adalah pemakaian `GetWindowRect` (user32).
+
 ## Tangkapan USB UX (2026-12-15) — build ulang Tier 1 + Tier 2
 
 Keluhan: jendela U-Boot Clova hanya ~3 detik, jadi pengguna merasa harus mengejar
@@ -280,14 +309,15 @@ Yang kurang hanya integrasi GUI-nya, dan itu diperbaiki:
 Tidak ada perubahan pada mesin RAM Boot, firmware klien, atau proteksi NAND.
 `internal/ramboot/` tidak disentuh sama sekali.
 
-**Build ulang** (installer `e12a5605…`; gerbang rilis PASSED untuk kedua paket):
+**Build ulang** (installer `bcfdfdcc…`, termasuk revisi posisi popup; gerbang
+rilis PASSED untuk kedua paket):
 
 | artefak | digest |
 |---|---|
-| Installer | `e12a5605e7fea41d1d7faaf0d9b465bc1f8081fa9cf2b4001a78df66a27c48db` |
-| Tier 1 ZIP | `1c1f9a59da7d5df3d5c57847fb1dbff5892e64afacbb59f4ec3b873cac82d1ab` |
-| Tier 2 ZIP | `280f37860b9a234c62c1373c16199fb426cd71c82647f5d327b0799943f80826` |
-| CLI | `f2c109913182c84948e213c28cf495796c90cb3b7009ace94324eeeb45730f61` |
+| Installer | `bcfdfdcce68459ebe57b13e819c83236aac7edbf848acabca52a1abb2c139aee` |
+| Tier 1 ZIP | `3d1cfd3679eded0a75ae57aa5d0542ea878b1e6efe81aa5fdc8229d40d24ce21` |
+| Tier 2 ZIP | `011f26f189cb5acbcfea46a7688775fb4996f42d6c2df1da2f7a7959c1abc05b` |
+| CLI | `fa3849815da232bfe0500245453b4a7c614461780d92067657b9e02c6d7bbff0` |
 
 Muatan firmware **byte-identik** dengan build Tier 1 yang sudah lulus hardware
 (`de96135a…` rootfs, `2aaa1af5…` dtb, `d67b9978…` initrd, `7f1447e6…` vmlinuz) —
@@ -295,7 +325,7 @@ hanya installer yang berubah. Build deterministik: dibangun dua kali, digest sam
 
 **Fallback terpisah dipertahankan:** `/home/minji/clova-v12/rc121-tested/`
 (`e3b76a4d…`) adalah ZIP Tier 1 yang **sudah lulus hardware**, tidak diubah.
-Gerbang rilis sekarang mematok `e12a5605…`, jadi ZIP fallback memang ditolak
+Gerbang rilis sekarang mematok `bcfdfdcc…`, jadi ZIP fallback memang ditolak
 gerbang — itu benar: gerbang memutuskan apa yang boleh dipublikasikan, fallback
 adalah citra pemulihan yang tidak pernah dipublikasikan.
 
@@ -305,10 +335,18 @@ diperbarui dengan langkah uji UX baru (bagian 1) dan digest baru (bagian 8).
 
 ## Langkah berikutnya
 
-1. **Unbind Clova #2** lewat xiaozhi.me (tindakan manual pemilik) — prasyarat uji
-   aktivasi ulang. Clova #2 kini dalam **RAM boot** (RNDIS `192.168.77.1` hidup,
-   rootfs=ramfs).
-2. Uji perangkat nyata sesuai `D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1\TEST-CHECKLIST.md`: USB Boot Mode → RAM Boot Only → native SSH → pembacaan kode → (setelah disetujui) Update Firmware → aktivasi ulang → Multi-MCP Genius + Xiaozhi Indonesia. Jalankan Tier 1 lebih dulu; Tier 2 menyusul hanya bila Tier 1 lulus.
+1. **Uji Tier 2** sesuai `D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1\TEST-CHECKLIST.md`
+   bagian 8, memakai `tier2\Clova-Xiaozhi-v1.2.1-Windows-x64-tier2\` (installer
+   `bcfdfdcc…`). Tier 1 sudah lulus hardware dan tersimpan sebagai fallback di
+   `tier1-hardware-tested\` (`e3b76a4d…`).
+   Urutan: **Update Firmware (pertahankan konfigurasi)** → pastikan aktivasi,
+   Wi-Fi, identitas, dan pairing utuh → tiga cold boot (catat detik mulai klien
+   dari `/tmp/xiaozhi-live.log`) → ulangi verifikasi fungsi (bagian 7) → ukur
+   dengan `scripts/device_metrics.sh tier2 192.168.1.31 12 10` → bandingkan
+   dengan `scripts/metrics-tier1.txt` (RAM, waktu boot, penyimpanan, stabilitas).
+   Konfirmasi ulang juga **revisi posisi popup** (bagian 1 checklist).
+2. Bila satu fungsi Tier 2 rusak: **kembali ke Tier 1** lewat Update Firmware
+   dengan ZIP fallback. Jangan lanjut ke Tier 4 atau publikasi.
 3. Tutup temuan G–K di [`BACKLOG-v1.2.1.md`](BACKLOG-v1.2.1.md) sebelum publikasi apa pun.
 4. Putuskan desain Tier 4 (pohon vendor dari perangkat pengguna) dan nasib 3 GitHub Release lama yang memuat kunci vendor — **belum ada penghapusan**.
 5. Bila lulus dan disetujui pemilik: terbitkan GitHub Release v1.2.1, lalu sinkronkan `main` dengan menyimpan dokumen yang relevan.

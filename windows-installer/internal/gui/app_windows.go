@@ -72,6 +72,7 @@ var (
 	procGlobalUnlock         = modKernel32.NewProc("GlobalUnlock")
 	procRtlMoveMemory        = modKernel32.NewProc("RtlMoveMemory")
 	procDestroyWindow        = modUser32.NewProc("DestroyWindow")
+	procGetWindowRect        = modUser32.NewProc("GetWindowRect")
 )
 
 const (
@@ -189,6 +190,8 @@ type wndClassExW struct {
 }
 
 type point struct{ x, y int32 }
+
+type rect struct{ left, top, right, bottom int32 }
 
 type msgStruct struct {
 	hwnd    uintptr
@@ -780,16 +783,17 @@ func (ui *installerUI) showCapturePopup() {
 		"Gunakan kabel USB-A ke micro-USB/USB-C — hindari kabel C-to-C.\r\n" +
 		"Bila gagal: tekan BATAL, klik 'Install Driver WinUSB', lalu ulangi."
 
-	scrW, _, _ := procGetSystemMetrics.Call(smCxScreen)
-	scrH, _, _ := procGetSystemMetrics.Call(smCyScreen)
-	x := int32(scrW) - usbPopupW - 40
-	y := int32(scrH) - usbPopupH - 90
-	if x < 0 {
-		x = 0
+	// Centre on the installer window rather than the desktop, and let the
+	// installer own the popup. GetWindowRect returns screen coordinates, so the
+	// popup lands on whichever monitor the installer is on, and an owned window
+	// is always drawn above its owner, travels with it, and is destroyed with
+	// it — no orphaned instruction window if the installer closes mid-wait.
+	var wr rect
+	if r, _, _ := procGetWindowRect.Call(ui.hwnd, uintptr(unsafe.Pointer(&wr))); r == 0 {
+		wr = rect{0, 0, usbPopupW, usbPopupH}
 	}
-	if y < 0 {
-		y = 0
-	}
+	x := wr.left + ((wr.right-wr.left)-usbPopupW)/2
+	y := wr.top + ((wr.bottom-wr.top)-usbPopupH)/2
 
 	// No WS_SYSMENU: no close button, so the instruction cannot be dismissed
 	// into a state the operator has to recover from.
@@ -799,7 +803,7 @@ func (ui *installerUI) showCapturePopup() {
 		uintptr(unsafe.Pointer(u16("Mode USB Boot Clova — COLOKKAN SEKARANG"))),
 		uintptr(wsPopup|wsCaption|wsBorder),
 		uintptr(x), uintptr(y), usbPopupW, usbPopupH,
-		0, 0, ui.hInst, 0,
+		ui.hwnd, 0, ui.hInst, 0,
 	)
 	if hwnd == 0 {
 		ui.appendLogLocal("ERROR: jendela instruksi USB tidak dapat dibuat.")
