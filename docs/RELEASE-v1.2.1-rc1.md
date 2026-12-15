@@ -7,13 +7,13 @@ Status: **release candidate, belum diterbitkan.** Menunggu uji perangkat nyata d
 
 | Artefak | SHA-256 |
 |---|---|
-| Klien ARM64 `clova-xiaozhi-v2` | `406a61f218876d24bc90307367aaa76c269d133991d887da3d2eb1a3f61e9e3d` |
+| Klien ARM64 `clova-xiaozhi-v2` | `a94e89e67ee33a4df721510459b15927c3cfa40b1ebb30f83ba24822b3b07bba` |
 | Installer `ClovaXiaozhiInstaller.exe` | `ebf76312fcb9817113cf54d99a025a55491483ea7e28f3103166b51884635ba2` |
-| Paket `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `b50990bb5796d1859a1af4d224cf6d709f5078f8bb7161385eba99f9c8ff9470` |
+| Paket `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `fce8715a18d7e868dfb5672264e5ccc758a1e5377a9382e59bba71214693f9c8` |
 
 ## Reproduksibilitas
 
-- Klien dibangun dua kali: digest identik (`406a61f2…`).
+- Klien dibangun dua kali: digest identik (`a94e89e6…`).
   `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags="-s -w"`.
 - Installer dibangun dua kali: digest identik (`ebf76312…`).
   `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags="-H=windowsgui -s -w"`.
@@ -24,7 +24,8 @@ Status: **release candidate, belum diterbitkan.** Menunggu uji perangkat nyata d
 | Uji | Hasil |
 |---|---|
 | Klien: seluruh paket `go test ./...` | PASS |
-| Klien: perakitan audio aktivasi (digit, jeda, kode non-digit, kode kosong, perintah ulang) | PASS (3) |
+| Klien: perakitan audio aktivasi (digit, jeda, kode non-digit, kode kosong, perintah ulang) | PASS (4) |
+| Klien: tombol O kembali membuka sesi setelah perangkat teraktivasi | PASS |
 | Installer: seluruh paket `go test ./...` | PASS |
 | Installer: `PreferredHostIP` tanpa IP tetap | PASS |
 | Installer: `ActivationStatusText` | PASS |

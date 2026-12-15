@@ -111,3 +111,16 @@ func (a *ClovaApp) announceActivationCode(code string) {
 		fmt.Printf("[OTA] Gagal membacakan kode aktivasi: %v\n", err)
 	}
 }
+
+// shouldReplayActivationCode reports whether the O button must re-speak the
+// pending activation code instead of opening a session. It stays true only
+// while the device has not reached the server.
+func (a *ClovaApp) shouldReplayActivationCode() bool {
+	return a.pendingActivationCode != ""
+}
+
+// markActivated forgets the pending activation code: the device reached the
+// server, so the code has been used and O returns to its normal role.
+func (a *ClovaApp) markActivated() {
+	a.pendingActivationCode = ""
+}

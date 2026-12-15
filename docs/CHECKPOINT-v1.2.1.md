@@ -17,9 +17,9 @@ Tanggal: 2026-12-15.
 
 | Artefak | SHA-256 |
 |---|---|
-| `clova-xiaozhi-v2` (ARM64) | `406a61f218876d24bc90307367aaa76c269d133991d887da3d2eb1a3f61e9e3d` |
+| `clova-xiaozhi-v2` (ARM64) | `a94e89e67ee33a4df721510459b15927c3cfa40b1ebb30f83ba24822b3b07bba` |
 | `ClovaXiaozhiInstaller.exe` | `ebf76312fcb9817113cf54d99a025a55491483ea7e28f3103166b51884635ba2` |
-| `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `b50990bb5796d1859a1af4d224cf6d709f5078f8bb7161385eba99f9c8ff9470` |
+| `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `fce8715a18d7e868dfb5672264e5ccc758a1e5377a9382e59bba71214693f9c8` |
 
 Artefak lama tidak dihapus: `win12/` (v1.2 terbit, `14c90332…`), `dist/`, `rc2dist/`,
 `clova-xiaozhi-v2-v1.2-arm64`, dan `base.zip` tetap ada sebagai pembanding.

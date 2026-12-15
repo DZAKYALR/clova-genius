@@ -43,7 +43,7 @@ RELEASE_KWS_STDIN_PREFIX = "859a969b"
 EXPECTED_CLOVA_WIFI = "621996736161df6762690ece1b92fdfe3fd6ace93b482709df0c2edfa40660a9"
 # Exact client accepted on Clova ON+ (v1.2 follow-up tuning) with the v1.2.1
 # Dewi activation-code announcement and the O-button replay.
-EXPECTED_CLIENT = "406a61f218876d24bc90307367aaa76c269d133991d887da3d2eb1a3f61e9e3d"
+EXPECTED_CLIENT = "a94e89e67ee33a4df721510459b15927c3cfa40b1ebb30f83ba24822b3b07bba"
 # The installer is fixed in place, so its digest is the only thing that
 # distinguishes the v1.2.1 build — the one that shows the activation code with
 # copy/xiaozhi.me buttons, picks the LAN host without a hardcoded address, names

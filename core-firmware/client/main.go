@@ -1541,6 +1541,9 @@ func (a *ClovaApp) startSession(withGreeting bool, reason string) {
 	if a.State() != StateGreeting {
 		return
 	}
+	// The WebSocket connected, so this device is activated: clear the pending
+	// code so the O button opens a session again instead of replaying it.
+	a.markActivated()
 	a.beginListening(reason, nil)
 }
 
@@ -2115,7 +2118,7 @@ func (a *ClovaApp) runMicLoop() error {
 				// While the device is still unactivated, O re-speaks the code
 				// instead of opening a session, so a missed boot announcement
 				// is recoverable without rebooting.
-				if a.pendingActivationCode != "" {
+				if a.shouldReplayActivationCode() {
 					go a.announceActivationCode(a.pendingActivationCode)
 					continue
 				}

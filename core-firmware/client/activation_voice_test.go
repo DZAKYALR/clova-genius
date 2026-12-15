@@ -62,3 +62,14 @@ func TestAnnounceActivationCodeSpeaksTheLatestCode(t *testing.T) {
 		t.Fatal("an activated device still played an activation announcement")
 	}
 }
+
+func TestActivationCodeIsForgottenOnceTheDeviceReachesTheServer(t *testing.T) {
+	app := &ClovaApp{pendingActivationCode: "042197"}
+	if !app.shouldReplayActivationCode() {
+		t.Fatal("an unactivated device must replay the code when O is pressed")
+	}
+	app.markActivated()
+	if app.shouldReplayActivationCode() {
+		t.Fatal("O must open a session again once the device is activated")
+	}
+}
