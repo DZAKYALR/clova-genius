@@ -6,13 +6,20 @@ Tanggal: 2026-12-15.
 
 | Hal | Nilai |
 |---|---|
-| Branch kerja | `dev/v1.2.1-ux-compatibility` (HEAD di commit Tier 4) |
+| Branch kerja | `dev/v1.2.1-ux-compatibility` @ `81434e56` — **sudah di-push & diverifikasi** di `origin` |
 | Baseline | `v1.2` = `96916c8` (branch **dan** tag, tidak diubah) |
-| `main` | `dce3461` — **belum** di-merge |
+| `main` | `c5f04220` (`dce3461` + 1 commit docs) — **belum** di-merge |
 | Perangkat | Clova #1 `192.168.1.30` tidak disentuh; Clova #2 ter-flash Tier 2 (lulus, dibekukan); Genius V3 produksi tidak disentuh |
 | Tindakan pada perangkat | Tier 2 ter-flash (2026-12-15, disetujui pemilik); tidak ada tulis NAND setelahnya |
 | Tier berjalan | Tier 4 (vendor dari perangkat) **diimplementasikan, kandidat siap uji hardware** |
 | GitHub Releases | **tidak** ada publikasi v1.2.1 |
+
+**Mekanisme push.** WSL2 tidak menyimpan kredensial GitHub. Push dilakukan lewat
+ASUS `minji-server` (`192.168.1.89`), yang sudah login `gh` sebagai `bapul-droid`
+dengan `gh auth git-credential`: buat bundle di WSL2 → `scp` ke ASUS → `git fetch`
+bundle ke repo sementara di `/tmp` → `git push` dari sana. Repo kerja milik pemilik
+di ASUS (`~/Clova-Genius/clova-genius`, sedang ada perubahan lokal di branch lain)
+**tidak disentuh**, dan bundle sementara dihapus setelah selesai.
 
 ## Artefak RC (di luar repo: `/home/minji/clova-v12/rc121/`)
 
