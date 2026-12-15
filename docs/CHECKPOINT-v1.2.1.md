@@ -6,7 +6,7 @@ Tanggal: 2026-12-15.
 
 | Hal | Nilai |
 |---|---|
-| Branch kerja | `dev/v1.2.1-ux-compatibility` @ `85359a5` |
+| Branch kerja | `dev/v1.2.1-ux-compatibility` @ `6a8e931` |
 | Baseline | `v1.2` = `96916c8` (branch **dan** tag, tidak diubah) |
 | `main` | `dce3461` — **belum** di-merge |
 | Perangkat | Clova #1 `192.168.1.30` tidak disentuh; Clova #2 tidak disentuh; Genius V3 produksi tidak disentuh |
@@ -25,13 +25,17 @@ Tanggal: 2026-12-15.
 
 | Artefak | SHA-256 |
 |---|---|
-| `ClovaXiaozhiInstaller.exe` (diperbaiki: validasi per-mode) | `c14800448667e4b5bf9d4ff494ae160c1b2e9958c8e81e8ece8fc7beda1b5d4a` |
-| Tier 1 — `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `db9f5a5964892a57131a77387f51094be3995cd2135c42a3014de656c336360c` |
-| Tier 2 — `…-tier2.zip` (eksperimen, 960 berkas vendor dibuang) | `16ee6c4f7cbb81139e65b1148dc229c4ec75d4350f06d6af5f505aeac2389192` |
+| `ClovaXiaozhiInstaller.exe` (diperbaiki: validasi per-mode + identitas UBI) | `74a3e5503a93a1059e9e457c1543f44414dfc3d2aaba2ec31f5984bbb7754700` |
+| Tier 1 — `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `e3b76a4dbb79516b3bf851083d335120f23ff232acc85dee28dfa013c22ff8a4` |
+| Tier 2 — `…-tier2.zip` (eksperimen, 960 berkas vendor dibuang) | `c684bd60dd0e92969ae92c0c7fafbf176885ea80c67d8d6c3101cb364515ba2b` |
+| `ClovaInstallerCLI.exe` (build konsol dari sumber identik) | `25d86402946d03b9e6106e295f0d1fd7190f51d21fb3f045a61e3eb9002e2615` |
 
 RC1 (`fce8715a…`) kini **ditolak** gerbang rilis; ia disimpan sebagai bukti gerbang bekerja.
-Kandidat Tier 1/Tier 2 dibangun ulang setelah perbaikan bug installer, jadi digest-nya
-berbeda dari RC1 dan dari kandidat Tier 1 sebelum perbaikan (`f62a1618…`).
+Kandidat Tier 1/Tier 2 dibangun ulang setelah tiap perbaikan bug installer, jadi digest-nya
+berbeda dari RC1, dari kandidat sebelum perbaikan validasi per-mode (`f62a1618…`), dan dari
+kandidat sebelum perbaikan identitas UBI (`db9f5a59…` / `16ee6c4f…`). Staging Windows
+(`D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1`) sudah disegarkan dan `SHA256SUMS.txt`-nya
+dibuat ulang.
 
 Artefak lama tidak dihapus: `win12/` (v1.2 terbit, `14c90332…`), `dist/`, `rc2dist/`,
 `clova-xiaozhi-v2-v1.2-arm64`, dan `base.zip` tetap ada sebagai pembanding.
@@ -175,13 +179,53 @@ Update Firmware dengan pesan yang benar. Installer dibangun ulang
 (`c1480044…`), Tier 1 (`db9f5a59…`) dan Tier 2 (`16ee6c4f…`) dipaket ulang dan
 lulus gerbang rilis.
 
+## Perbaikan verifikasi identitas backup: penghitung erase UBI (2026-12-15)
+
+Gerbang ECC menolak backup yang **diambil dari unit itu sendiri**, dengan pesan
+"backup … milik perangkat lain". Sebabnya: `mtd2` (`nv_ro`) dijadikan penanda
+identitas, dan pembandingnya adalah **SHA256 mentah** partisi itu — padahal UBI
+menulis ulang penghitung erase di header EC-nya setiap kali menyentuh volume.
+
+Bukti dari dua backup lengkap Clova #2 (`docs/BACKUP-COMPARE-20261215-vs-20261210.md`):
+`…-20261210-121204` (`cf25ae35…`) vs `…-20261215-120052` (`092e97fc…`) — sama-sama
+lolos SHA256 100 %, tetapi seluruh 1 MiB dump berbeda **tepat 5 byte**: penghitung
+erase (`0x08`–`0x0f`, 1 → 2) dan CRC header yang mencakupnya (`0x3c`–`0x3f`). Semua
+byte dari `0x40` ke atas identik; isi identitas (`dev_serial_num`, `dev_ruid`,
+`hobot_id`) tidak tersentuh.
+
+**Perbaikan.** `ubiIdentityDigest` menyalin dump, lalu menolkan penghitung erase dan
+CRC header **hanya** pada header yang terbukti header EC UBI asli — magic `UBI#`,
+versi `1`, dan CRC32 UBI atas 60 byte pertama cocok dengan nilai tersimpan. Header
+asing atau rusak ikut di-hash, jadi tidak pernah lolos sebagai "sekadar metadata".
+`partitionDigestMatches` diganti `partitionIdentityMatches`, yang membaca dump
+backup dari berkas, menormalkannya, dan membandingkannya dengan pembacaan hidup
+(sampai 3 percobaan, sama seperti sebelumnya).
+
+**Yang tidak berubah:** berkas backup tetap dipatok SHA256 penuh lewat
+`SHA256SUMS.txt`; gerbang ECC NAND (`damageDifference`, `ec_ecc_err`, `failed_delta`,
+`badblocks`) tidak disentuh; backup tanpa dump identitas tetap ditolak.
+
+**Regression test:** `TestUBIIdentityDigestIgnoresOnlyTheValidatedEraseCounter`
+(penghitung bergerak = sama; isi berbeda = beda; CRC basi dan versi tak dikenal
+**tidak** diabaikan), `TestECCGateAcceptsOneDeviceWhoseUBIEraseCounterMoved`,
+`TestECCGateRefusesAnotherDeviceWhoseUBIHeaderIsAlsoValid`,
+`TestECCGateRefusesABackupWhoseIdentityPartitionIsCorrupt`. Selain itu dump `mtd2`
+nyata Clova #2 memverifikasi kedua backup menormalisasi ke `2fca915e…` sementara
+satu byte isi yang diubah tetap memisahkannya.
+
+**Ongkos:** pembacaan identitas kini mengalirkan seluruh partisi (1 MiB, sampai 3×)
+alih-alih mengirim 64 byte hasil `sha256sum` di perangkat, karena normalisasi
+berjalan di sisi installer. Sekali per kandidat backup.
+
 ## Langkah berikutnya
 
-1. **Power cycle Clova #2** (butuh tindakan fisik pemilik) agar `dropbear` hidup kembali — ini juga langkah awal USB Boot Mode.
-2. Lanjutkan backup: buat `mtd1-system-backup.tar.gz` per-direktori (potongan kecil) setelah perangkat hidup.
-3. Uji perangkat nyata sesuai `D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1\TEST-CHECKLIST.md`: USB Boot Mode → RAM Boot Only → native SSH → pembacaan kode → (setelah disetujui) Update Firmware → aktivasi ulang → Multi-MCP Genius + Xiaozhi Indonesia.
-4. Tutup temuan G–K di [`BACKLOG-v1.2.1.md`](BACKLOG-v1.2.1.md) sebelum publikasi apa pun.
-5. Bila lulus dan disetujui pemilik: perbaiki `LICENSES.md`, terbitkan GitHub Release v1.2.1, lalu sinkronkan `main` dengan menyimpan dokumen yang relevan.
+1. **Unbind Clova #2** lewat xiaozhi.me (tindakan manual pemilik) — prasyarat uji
+   aktivasi ulang. Clova #2 kini dalam **RAM boot** (RNDIS `192.168.77.1` hidup,
+   rootfs=ramfs).
+2. Uji perangkat nyata sesuai `D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1\TEST-CHECKLIST.md`: USB Boot Mode → RAM Boot Only → native SSH → pembacaan kode → (setelah disetujui) Update Firmware → aktivasi ulang → Multi-MCP Genius + Xiaozhi Indonesia. Jalankan Tier 1 lebih dulu; Tier 2 menyusul hanya bila Tier 1 lulus.
+3. Tutup temuan G–K di [`BACKLOG-v1.2.1.md`](BACKLOG-v1.2.1.md) sebelum publikasi apa pun.
+4. Putuskan desain Tier 4 (pohon vendor dari perangkat pengguna) dan nasib 3 GitHub Release lama yang memuat kunci vendor — **belum ada penghapusan**.
+5. Bila lulus dan disetujui pemilik: terbitkan GitHub Release v1.2.1, lalu sinkronkan `main` dengan menyimpan dokumen yang relevan.
 
 ## Aturan yang masih berlaku
 

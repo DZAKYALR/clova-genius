@@ -1,8 +1,12 @@
-# Catatan ECC NAND, Sidik Jari Kerusakan, dan Validasi Backup — v1.1
+# Catatan ECC NAND, Sidik Jari Kerusakan, dan Validasi Backup — v1.1 / v1.2.1
 
 Dokumen ini mengumpulkan **seluruh temuan dan perbaikan** seputar ECC NAND pada
 siklus v1.1: cara membaca laporan audit, apa arti setiap angka, temuan nyata di
 Clova #2, empat bug yang ditemukan karenanya, dan bagaimana backup divalidasi.
+
+**§9 adalah koreksi v1.2.1:** `mtd2` tetap penanda identitas yang benar, tetapi
+hash mentahnya tidak stabil karena UBI menulis ulang penghitung erase di header
+EC-nya. Perbandingannya kini memakai isi identitas, bukan hash seluruh partisi.
 
 Implementasi: `windows-installer/internal/sshflash/nand_audit.go` ·
 Alat NAND: `core-firmware/tools/clova_nand_tool.c` ·
@@ -165,8 +169,10 @@ Sebuah backup hanya bukti tentang **perangkat ini**, dan harus:
 
 1. **lolos integritas** — `SHA256SUMS.txt` cocok dengan isi folder (10 berkas);
 2. **mencatat kerusakan yang sama** — `damageDifference` = "" ;
-3. **tertanam ke unit yang benar** — dump partisi identitas di manifest masih
-   dibaca sama oleh perangkat yang sedang diuji.
+3. **tertanam ke unit yang benar** — **isi** partisi identitas yang di-pin manifest
+   masih dibaca sama oleh perangkat yang sedang diuji. Yang diabaikan hanya
+   metadata UBI yang memang bergerak sendiri (lihat §9); isi identitas dan header
+   yang rusak tetap dibandingkan.
 
 Semua backup yang ditulis installer menyertakan `nand-audit.txt`, `SHA256SUMS.txt`,
 dump `mtd0..mtd3` (ECC + RAW+OOB), `mtd1-system-backup.tar.gz`, dan
@@ -232,6 +238,10 @@ pembacaan NAND tidak selalu dapat direproduksi**. `cmd_dump_ecc` memang menulis
 | tidak pernah ditulis installer | ya | ya |
 | ukuran | 1 MiB (8 blok) | 20 MiB (160 blok) |
 
+> **Koreksi v1.2.1.** Baris pertama tabel ini tidak sepenuhnya benar: *isi* `mtd2`
+> stabil, tetapi **hash mentahnya tidak** — UBI menulis ulang penghitung erase di
+> header EC-nya. Lihat §9.
+
 `mtd2` memuat identitas unit yang sebenarnya:
 
 ```
@@ -252,6 +262,8 @@ marginal — bukan penanda unit.
   "perangkat lain", karena satu pembacaan tidak selalu reproducible.
 - Penolakan menyebut digest yang **benar-benar terbaca** (16 karakter pertama),
   bukan sekadar menuduh.
+- Sejak v1.2.1, perbandingannya memakai **isi identitas** (`ubiIdentityDigest`,
+  §9), bukan hash mentah seluruh partisi.
 
 Proteksi ECC **tidak dilonggarkan**: manifest tetap harus lolos SHA256, kerusakan
 tetap dibandingkan blok per blok, backup tanpa dump identitas tetap ditolak.
@@ -288,3 +300,77 @@ tetap dibandingkan blok per blok, backup tanpa dump identitas tetap ditolak.
 
 Tidak ada penulisan NAND yang dilakukan untuk mengumpulkan bukti ini — semua
 dibaca dari backup yang sudah ada, lewat SSH read-only ke PC Windows.
+
+---
+
+## 9. Koreksi v1.2.1 — penghitung erase UBI menggeser hash `mtd2`
+
+§6 memilih `mtd2` karena hash-nya stabil, dan pada v1.1 memang begitu: dua backup
+Clova #2 berbeda hash `mtd2`-nya identik. **Itu kebetulan.** Pada 15 Desember 2026
+dua backup lengkap Clova #2 (`…-20261210-121204` dan `…-20261215-120052`) sama-sama
+lolos verifikasi SHA256 100 %, tetapi hash `mtd2`-nya **berbeda**:
+
+| | `…-20261210-121204` | `…-20261215-120052` |
+| --- | --- | --- |
+| `mtd2-ecc.bin` (SHA256 mentah) | `cf25ae35c088435b…` | `092e97fc3c06e090…` |
+| digest ternormalisasi (`ubiIdentityDigest`) | **`2fca915e65668fe1…`** | **`2fca915e65668fe1…`** |
+| CRC header EC yang tersimpan | `0x707595f5` | `0x4fbeeb60` |
+| penghitung erase | 1 | 2 |
+
+Seluruh 1 MiB dump itu berbeda **tepat 5 byte**: penghitung erase 8 byte di
+`0x08`–`0x0f` (naik 1 → 2) dan CRC header di `0x3c`–`0x3f` yang mencakupnya.
+Semua byte dari `0x40` ke atas **identik**. Penyebabnya sah: UBI menghapus dan
+menulis ulang blok EC ketika ia menyentuh volume `nv_ro`, dan setiap penulisan
+menaikkan penghitung erase. Isi identitas unit (`dev_serial_num`, `dev_ruid`,
+`hobot_id`) tidak tersentuh.
+
+Akibatnya gerbang ECC **menolak backup milik unit itu sendiri** — persis gejalanya:
+*"backup … milik perangkat lain"*.
+
+### 9.1 Yang diabaikan, dan hanya itu
+
+`ubiIdentityDigest` menyalin dump, lalu untuk setiap blok:
+
+1. header hanya disentuh bila **terbukti** header EC UBI asli — magic `UBI#`
+   (`0x00`–`0x03`), versi `1` (`0x04`), dan CRC32 UBI atas 60 byte pertama
+   (`0x00`–`0x3b`) cocok dengan nilai tersimpan di `0x3c`–`0x3f`;
+2. hanya bila ketiganya benar: penghitung erase (`0x08`–`0x0f`) dan CRC header
+   (`0x3c`–`0x3f`) dinolkan.
+
+CRC32 UBI adalah CRC32 standar **tanpa inversi akhir**, jadi ia komplemen dari
+`hash/crc32` IEEE — diverifikasi terhadap dump nyata: nilai tersimpan
+`0x707595f5` = `^0x8f8a6a0a`.
+
+Semua byte lain, termasuk header yang gagal validasi, ikut di-hash. Header asing
+atau rusak karena itu **tetap** terbaca sebagai perbedaan dan tidak pernah lolos
+sebagai "sekadar metadata".
+
+### 9.2 Yang tidak berubah
+
+- **Berkas backup tetap dipatok SHA256 penuh** lewat `SHA256SUMS.txt`. Normalisasi
+  hanya dipakai untuk menjawab "apakah dump yang sudah dipatok itu milik unit
+  ini?", bukan untuk menerima berkas yang berubah.
+- **Gerbang ECC NAND tidak disentuh.** `damageDifference`, `ec_ecc_err`,
+  `failed_delta`, `badblocks`, dan penolakan blok baru semuanya tetap seperti §4.
+- Penolakan tetap menyebut digest yang benar-benar terbaca.
+
+### 9.3 Regresi yang diuji
+
+| Kasus | Hasil |
+| --- | --- |
+| satu unit, penghitung erase bergerak (1 → 2) | **lolos** |
+| unit lain, header-nya sama-sama valid | **ditolak** ("perangkat lain") |
+| backup yang header identitasnya gagal CRC sendiri | **ditolak** |
+| temuan ECC baru / blok tercatat gagal lebih banyak | **diblokir** |
+
+Tes memakai dump UBI sungguhan (satu blok dengan header EC valid + muatan
+identitas + sisa terhapus), dan satu dump `mtd2` nyata dari Clova #2 membuktikan
+kedua backup itu menormalisasi ke digest yang sama sementara satu byte isi yang
+diubah tetap memisahkannya.
+
+### 9.4 Ongkosnya
+
+Pembacaan identitas kini **mengalirkan seluruh partisi** (1 MiB, sampai 3 kali
+percobaan) alih-alih menghitung `sha256sum` di perangkat dan mengirim 64 byte,
+karena normalisasi berjalan di sisi installer. Ini terjadi sekali per kandidat
+backup saat gerbang ECC dijalankan.
