@@ -55,6 +55,36 @@ type Callbacks struct {
 	// Device receives the unit's own wlan0 MAC once the hardware is verified,
 	// so the caller can remember which Clova this run acted on.
 	Device func(mac string)
+	// Phase reports the coarse stage of the job. The GUI gates its destructive
+	// controls on this rather than on the progress percentage: the percentage is
+	// an estimate the operator reads, while the phase is what the job is
+	// actually doing to the device.
+	Phase func(p Phase)
+}
+
+// Phase is the coarse stage of a job. It starts at 1 so the zero value means
+// "no phase reported yet" and a UI event never has to carry a separate flag.
+type Phase int
+
+const (
+	// PhaseCapture covers everything up to the first device write: waiting for
+	// U-Boot, RAM boot, RNDIS, SSH, hardware verification and the ECC audit.
+	// Nothing has been touched yet, so the job can be abandoned at any point.
+	PhaseCapture Phase = iota + 1
+	// PhaseWaitingUSB is PhaseCapture while the installer has no device to talk
+	// to and is waiting for the operator to plug one in. It is the only phase
+	// that wants a standing instruction on screen.
+	PhaseWaitingUSB
+	// PhaseCritical begins at the first backup, checkpoint or NAND write.
+	// Interrupting it leaves a half-written partition, so it must run to
+	// completion and the UI must stop offering to cancel.
+	PhaseCritical
+)
+
+func (cb Callbacks) phase(p Phase) {
+	if cb.Phase != nil {
+		cb.Phase(p)
+	}
 }
 
 func (cb Callbacks) log(msg string) {
@@ -147,6 +177,7 @@ func firmwareArtifacts(fwDir string, mode OperationMode) (required []string, roo
 // 4. Verify hardware model (Amlogic AXG Clova ON+) & exact mtd0..3 layout
 // 5. Execute requested operation (Fresh Install with mandatory backup, Update, Configure, Restore, or Backup Only)
 func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
+	cb.phase(PhaseCapture)
 	fwDir := filepath.Join(opts.BaseDir, "firmware")
 	dtbPath := filepath.Join(fwDir, dtbArtifact)
 	kernelPath := filepath.Join(fwDir, kernelArtifact)
@@ -239,6 +270,9 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	if err != nil {
 		return err
 	}
+	// A device is in hand: the standing "plug it in now" instruction has done
+	// its job and must come down.
+	cb.phase(PhaseCapture)
 
 	if !alreadyRNDIS {
 		defer dev.Close()
@@ -308,6 +342,11 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 			return fmt.Errorf("operasi tulis diblokir oleh audit NAND: %w", err)
 		}
 	}
+
+	// Everything from here on backs up, checkpoints or writes the device. Past
+	// this point an abort leaves a half-written partition, so the job is no
+	// longer interruptible and the UI must stop offering to cancel.
+	cb.phase(PhaseCritical)
 
 	switch opts.Mode {
 	case ModeBackupOnly:
@@ -410,6 +449,12 @@ func waitAndCatchUBoot(ctx context.Context, cb Callbacks) (usb.Transport, string
 		}
 
 		det := usb.DetectClovaDevices()
+		if det.State != usb.StateRAMLinuxRNDIS {
+			// Nothing to talk to yet. Re-emitted every pass, but the UI raises
+			// the standing "plug it in" instruction only once and keeps it up
+			// until a later phase takes it down.
+			cb.phase(PhaseWaitingUSB)
+		}
 		switch det.State {
 		case usb.StateRAMLinuxRNDIS:
 			cb.log("[USB] Clova sudah berada di mode RAM Linux RNDIS. Melanjutkan ke konfigurasi jaringan...")

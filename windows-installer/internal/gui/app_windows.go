@@ -71,10 +71,12 @@ var (
 	procGlobalLock           = modKernel32.NewProc("GlobalLock")
 	procGlobalUnlock         = modKernel32.NewProc("GlobalUnlock")
 	procRtlMoveMemory        = modKernel32.NewProc("RtlMoveMemory")
+	procDestroyWindow        = modUser32.NewProc("DestroyWindow")
 )
 
 const (
 	wsOverlapped  = 0x00000000
+	wsPopup       = 0x80000000
 	wsCaption     = 0x00C00000
 	wsSysMenu     = 0x00080000
 	wsMinimizeBox = 0x00020000
@@ -105,6 +107,7 @@ const (
 	esReadOnly    = 0x0800
 
 	wmDestroy        = 0x0002
+	wmClose          = 0x0010
 	wmSetFont        = 0x0030
 	wmCommand        = 0x0111
 	wmTimer          = 0x0113
@@ -122,12 +125,13 @@ const (
 	pbmSetRange32 = 0x0406
 	pbmSetPos     = 0x0402
 
-	swShow        = 5
-	colorBtnFace  = 15
-	transparentBk = 1
-	idcArrow      = 32512
-	smCxScreen    = 0
-	smCyScreen    = 1
+	swShow           = 5
+	swShowNoActivate = 4
+	colorBtnFace     = 15
+	transparentBk    = 1
+	idcArrow         = 32512
+	smCxScreen       = 0
+	smCyScreen       = 1
 
 	mbOK           = 0x00000000
 	mbYesNo        = 0x00000004
@@ -243,6 +247,7 @@ type uiEvent struct {
 	progStage  string
 	progPct    int
 	progDetail string
+	phase      orchestrator.Phase
 	setLANIP   string
 	setActCode string
 	setActStat string
@@ -309,6 +314,11 @@ type installerUI struct {
 	// for a device that may never be plugged in, so the operator needs a way out
 	// that does not mean closing the window. Cleared when the job ends.
 	ctxCancel context.CancelFunc
+	// capturePopup is the modeless USB instruction window, 0 when it is down.
+	capturePopup uintptr
+	// pendingDriverInstall defers a WinUSB driver install until the running job
+	// has released the device. See installDriver.
+	pendingDriverInstall bool
 }
 
 var activeUI *installerUI
@@ -345,6 +355,23 @@ func RunGUI(baseDir string) error {
 	}
 	if r, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); r == 0 {
 		return fmt.Errorf("RegisterClassExW gagal: %w", err)
+	}
+
+	// The USB instruction popup gets its own class and its own message handler.
+	// It must be modeless: the installer keeps polling SetupAPI underneath it,
+	// so it cannot be a MessageBox, which would block the very thread that
+	// catches the 3-second U-Boot window.
+	popupClass := u16("ClovaUsbCapturePopupWnd")
+	pc := wndClassExW{
+		cbSize:        uint32(unsafe.Sizeof(wndClassExW{})),
+		lpfnWndProc:   syscall.NewCallback(popupWndProc),
+		hInstance:     hInst,
+		hCursor:       hCursor,
+		hbrBackground: colorBtnFace + 1,
+		lpszClassName: popupClass,
+	}
+	if r, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&pc))); r == 0 {
+		return fmt.Errorf("RegisterClassExW (popup) gagal: %w", err)
 	}
 
 	const winW, winH = 810, 886
@@ -571,9 +598,30 @@ func (ui *installerUI) flushEvents() {
 	ui.events = nil
 	ui.mu.Unlock()
 
+	// A driver install requested while a job was running waits until the job has
+	// released the device; run it after this batch, never inside it.
+	var driverPending bool
+
 	for _, ev := range evs {
 		if ev.logLine != "" {
 			ui.appendLogLocal(ev.logLine)
+		}
+		if ev.phase != 0 {
+			// The popup and the cancel button follow what the job is doing, not
+			// how far along the progress bar happens to be.
+			switch ev.phase {
+			case orchestrator.PhaseWaitingUSB:
+				ui.showCapturePopup()
+			default:
+				ui.hideCapturePopup()
+			}
+			// Only the point of no return disables cancel; everything before it
+			// is abortable, including the wait itself.
+			cancelEn := uintptr(1)
+			if ev.phase == orchestrator.PhaseCritical {
+				cancelEn = 0
+			}
+			procEnableWindow.Call(ui.btnCancel, cancelEn)
 		}
 		if ev.setLANIP != "" {
 			procSetWindowTextW.Call(ui.edtLANIP, uintptr(unsafe.Pointer(u16(ev.setLANIP))))
@@ -595,14 +643,14 @@ func (ui *installerUI) flushEvents() {
 			procSendMessageW.Call(ui.progBar, pbmSetPos, uintptr(ev.progPct), 0)
 			txt := fmt.Sprintf("[%s] %d%% — %s", ev.progStage, ev.progPct, ev.progDetail)
 			procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16(txt))))
-			if ev.progPct >= 65 {
-				// Past the USB/RAM-boot phase the job is backing up or writing
-				// NAND, where aborting halfway is worse than waiting it out.
-				procEnableWindow.Call(ui.btnCancel, 0)
-			}
 		}
 		if ev.hasDone {
 			ui.setRunning(false)
+			ui.hideCapturePopup()
+			ui.mu.Lock()
+			driverPending = driverPending || ui.pendingDriverInstall
+			ui.pendingDriverInstall = false
+			ui.mu.Unlock()
 			var nandErr *sshflash.NANDAuditError
 			switch {
 			case errors.Is(ev.doneErr, context.Canceled):
@@ -657,6 +705,10 @@ func (ui *installerUI) flushEvents() {
 			}
 		}
 	}
+
+	if driverPending {
+		ui.runDriverInstall()
+	}
 }
 
 func (ui *installerUI) setRunning(r bool) {
@@ -689,6 +741,90 @@ func (ui *installerUI) setRunning(r bool) {
 	procEnableWindow.Call(ui.radUpdate, en)
 	procEnableWindow.Call(ui.radConfig, en)
 	procEnableWindow.Call(ui.radRestore, en)
+}
+
+// popupWndProc owns the modeless USB instruction window. It carries no
+// controls that post commands, so it only has to survive DefWindowProc and
+// release its handle when Windows closes it (Alt+F4, session end).
+func popupWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
+	if msg == wmClose {
+		if ui := activeUI; ui != nil && ui.capturePopup == hwnd {
+			ui.capturePopup = 0
+		}
+		procDestroyWindow.Call(hwnd)
+		return 0
+	}
+	ret, _, _ := procDefWindowProcW.Call(hwnd, uintptr(msg), wParam, lParam)
+	return ret
+}
+
+const (
+	usbPopupW = 470
+	usbPopupH = 210
+)
+
+// showCapturePopup puts the standing "plug the device in now" instruction on
+// screen while the capture phase has nothing to talk to. It is modeless and
+// idempotent, and it is deliberately not closable by hand: it comes down when
+// U-Boot is captured or when the job ends, so a dismissed window can never
+// leave the operator without the instructions mid-wait.
+func (ui *installerUI) showCapturePopup() {
+	if ui.capturePopup != 0 {
+		return
+	}
+	body := "Installer sedang MENUNGGU perangkat Clova (U-Boot 1B8E:C003).\r\n\r\n" +
+		"1. Cabut adaptor daya Clova.\r\n" +
+		"2. Tahan tombol Mute/Action, lalu colokkan kabel USB-A ke PC.\r\n" +
+		"3. Lepaskan tombol setelah Clova terdeteksi.\r\n\r\n" +
+		"Jendela ini menutup sendiri begitu U-Boot tertangkap.\r\n" +
+		"Gunakan kabel USB-A ke micro-USB/USB-C — hindari kabel C-to-C.\r\n" +
+		"Bila gagal: tekan BATAL, klik 'Install Driver WinUSB', lalu ulangi."
+
+	scrW, _, _ := procGetSystemMetrics.Call(smCxScreen)
+	scrH, _, _ := procGetSystemMetrics.Call(smCyScreen)
+	x := int32(scrW) - usbPopupW - 40
+	y := int32(scrH) - usbPopupH - 90
+	if x < 0 {
+		x = 0
+	}
+	if y < 0 {
+		y = 0
+	}
+
+	// No WS_SYSMENU: no close button, so the instruction cannot be dismissed
+	// into a state the operator has to recover from.
+	hwnd, _, _ := procCreateWindowExW.Call(
+		0,
+		uintptr(unsafe.Pointer(u16("ClovaUsbCapturePopupWnd"))),
+		uintptr(unsafe.Pointer(u16("Mode USB Boot Clova — COLOKKAN SEKARANG"))),
+		uintptr(wsPopup|wsCaption|wsBorder),
+		uintptr(x), uintptr(y), usbPopupW, usbPopupH,
+		0, 0, ui.hInst, 0,
+	)
+	if hwnd == 0 {
+		ui.appendLogLocal("ERROR: jendela instruksi USB tidak dapat dibuat.")
+		return
+	}
+	procCreateWindowExW.Call(
+		0,
+		uintptr(unsafe.Pointer(u16("STATIC"))),
+		uintptr(unsafe.Pointer(u16(body))),
+		uintptr(wsChild|wsVisible),
+		14, 10, usbPopupW-28, usbPopupH-40,
+		hwnd, 0, ui.hInst, 0,
+	)
+	// SW_SHOWNOACTIVATE: the main window keeps focus, so the operator's next
+	// action (plugging the cable in) is never competing with a focus grab.
+	procShowWindow.Call(hwnd, swShowNoActivate)
+	ui.capturePopup = hwnd
+}
+
+func (ui *installerUI) hideCapturePopup() {
+	if ui.capturePopup == 0 {
+		return
+	}
+	procDestroyWindow.Call(ui.capturePopup)
+	ui.capturePopup = 0
 }
 
 func (ui *installerUI) refreshUSBStatus() {
@@ -813,9 +949,40 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 			Device: func(mac string) {
 				deviceMAC = mac
 			},
+			Phase: func(p orchestrator.Phase) {
+				ui.postEvent(uiEvent{phase: p})
+			},
 		})
 		ui.postEvent(uiEvent{hasDone: true, doneErr: err, doneMode: mode, doneMAC: deviceMAC})
 	}()
+}
+
+// installDriver runs the elevated WinUSB installer. It must never overlap a
+// running job: the capture loop enumerates and opens the same 1B8E:C003 device,
+// and swapping its driver underneath a live handle makes PnP fail. So a click
+// during a job stops the job first and installs once it has fully unwound.
+func (ui *installerUI) installDriver() {
+	ui.mu.Lock()
+	cancel := ui.ctxCancel
+	if cancel != nil {
+		ui.pendingDriverInstall = true
+	}
+	ui.mu.Unlock()
+
+	if cancel != nil {
+		ui.appendLogLocal("[DRIVER] Menghentikan proses dulu agar pemasangan driver tidak bentrok dengan handshake USB...")
+		cancel()
+		return
+	}
+	ui.runDriverInstall()
+}
+
+func (ui *installerUI) runDriverInstall() {
+	if err := usb.LaunchDriverInstaller(ui.baseDir, func(s string) { ui.appendLogLocal(s) }); err != nil {
+		ui.appendLogLocal("ERROR: " + err.Error())
+		procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(err.Error()))),
+			uintptr(unsafe.Pointer(u16("Installer Driver USB"))), mbOK|mbIconWarn)
+	}
 }
 
 func (ui *installerUI) showGuideDialog() {
@@ -1196,11 +1363,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		ctrlID := int(wParam & 0xFFFF)
 		switch ctrlID {
 		case idBtnDriver:
-			if err := usb.LaunchDriverInstaller(ui.baseDir, func(s string) { ui.appendLogLocal(s) }); err != nil {
-				ui.appendLogLocal("ERROR: " + err.Error())
-				procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(u16(err.Error()))),
-					uintptr(unsafe.Pointer(u16("Installer Driver USB"))), mbOK|mbIconWarn)
-			}
+			ui.installDriver()
 		case idBtnTestRAM:
 			ui.startJob(orchestrator.ModeTestRAMBootOnly)
 		case idBtnBackup:
