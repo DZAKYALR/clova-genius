@@ -36,6 +36,11 @@ echo "client sha: $(sha256sum /usr/local/bin/clova-xiaozhi-v2 | cut -d' ' -f1)"
 echo "rootfs entries: $(find / -xdev 2>/dev/null | wc -l)"
 
 echo
+echo "## storage"
+echo "rootfs ubifs: $(df -k / | awk 'NR==2{printf "total_kb=%s used_kb=%s avail_kb=%s use=%s", $2,$3,$4,$5}')"
+echo "vendor tree:  $(find /system/workdir 2>/dev/null | wc -l) entries, $(du -sk /system/workdir 2>/dev/null | awk '{print $1}') kB"
+
+echo
 echo "## boot"
 echo "uptime_s:   $(cut -d. -f1 /proc/uptime)"
 echo "client_started_at: $(grep -m1 'starting /usr/local/bin/clova-xiaozhi-v2' /tmp/xiaozhi-live.log 2>/dev/null | grep -o '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' || echo unknown)"
