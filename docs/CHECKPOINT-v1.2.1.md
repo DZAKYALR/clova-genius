@@ -25,10 +25,13 @@ Tanggal: 2026-12-15.
 
 | Artefak | SHA-256 |
 |---|---|
-| Tier 1 — `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `f62a1618544021fbc5418b373d2ba5674c2777622525192c6f04ad43978f8dd2` |
-| Tier 2 — `…-tier2.zip` (eksperimen, 960 berkas vendor dibuang) | `fd644a6a8545e00ff7e9104a0780ef1e18603c35b76e13b9399b26e60cb944ac` |
+| `ClovaXiaozhiInstaller.exe` (diperbaiki: validasi per-mode) | `c14800448667e4b5bf9d4ff494ae160c1b2e9958c8e81e8ece8fc7beda1b5d4a` |
+| Tier 1 — `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `db9f5a5964892a57131a77387f51094be3995cd2135c42a3014de656c336360c` |
+| Tier 2 — `…-tier2.zip` (eksperimen, 960 berkas vendor dibuang) | `16ee6c4f7cbb81139e65b1148dc229c4ec75d4350f06d6af5f505aeac2389192` |
 
 RC1 (`fce8715a…`) kini **ditolak** gerbang rilis; ia disimpan sebagai bukti gerbang bekerja.
+Kandidat Tier 1/Tier 2 dibangun ulang setelah perbaikan bug installer, jadi digest-nya
+berbeda dari RC1 dan dari kandidat Tier 1 sebelum perbaikan (`f62a1618…`).
 
 Artefak lama tidak dihapus: `win12/` (v1.2 terbit, `14c90332…`), `dist/`, `rc2dist/`,
 `clova-xiaozhi-v2-v1.2-arm64`, dan `base.zip` tetap ada sebagai pembanding.
@@ -130,6 +133,40 @@ Atas instruksi pemilik, disiapkan kandidat Tier 2 terpisah dan gerbang diperkuat
   membaca pohon vendor dari perangkat pengguna (atau arsip backup), menggabungkan
   dengan overlay di PC, dan **berhenti sebelum menulis NAND** bila berkas wajib
   hilang. Rootfs perangkat tidak pernah diunggah.
+
+## Perbaikan bug installer: validasi per-mode (2026-12-15)
+
+Ditemukan saat uji GUI: memilih **Test RAM Boot Only** gagal dengan
+"file rootfs tidak ditemukan di `…\Clova-Xiaozhi-v1.2.1-RC1\firmware`".
+Tiga sebab, ketiganya diperbaiki:
+
+1. **Rootfs diwajibkan untuk semua mode.** `Run` memanggil `findRootfs` tanpa
+   syarat, padahal hanya `Fresh Install` dan `Update Firmware` yang membacanya.
+   Kini `modeNeedsRootfs()` membatasinya, dan `firmwareArtifacts()` mengembalikan
+   hanya artefak yang mode itu benar-benar butuhkan (rantai boot selalu; rootfs
+   hanya untuk mode flash).
+2. **Verifikasi SHA256 memeriksa seluruh isi manifes.** Karena manifes
+   mencantumkan rootfs, verifikasi gagal saat rootfs tidak ada. Ditambah
+   `VerifySHA256SumsSubset(dir, file, only)` yang memeriksa berkas yang disebut
+   saja; `VerifySHA256SumsFile` tetap ada dan memanggilnya tanpa filter, jadi 10
+   pemanggil lain tidak berubah.
+3. **BaseDir salah tempat.** Exe uji (`ClovaInstallerCLI.exe`) ada di **akar**
+   staging, bukan di dalam folder paket, sehingga `resolveBaseDir` jatuh ke cwd
+   dan mencari `…\RC1\firmware`. Kini `packageRoot()` menerima folder paket satu
+   tingkat di bawah (pola `Clova-Xiaozhi-*/firmware`), yang juga menutup kebiasaan
+   pengguna mengekstrak ZIP lalu menjalankan exe dari folder induknya.
+
+**Regression test:** `TestOnlyFlashModesRequireTheRootfs`,
+`TestReadOnlyModeValidatesWithoutARootfs` (paket tanpa rootfs lulus untuk mode
+baca-saja, tetap ditolak untuk mode flash), `TestVerifySHA256SumsSubset`,
+`TestPackageRootFindsFirmwareBesideOrBelow`.
+
+**Verifikasi end-to-end** (binari Linux dari sumber yang sama, tanpa perangkat):
+dari akar staging, Test RAM Boot Only dan Update Firmware keduanya lolos
+validasi; paket tanpa rootfs lolos Test RAM Boot Only tetapi **ditolak** oleh
+Update Firmware dengan pesan yang benar. Installer dibangun ulang
+(`c1480044…`), Tier 1 (`db9f5a59…`) dan Tier 2 (`16ee6c4f…`) dipaket ulang dan
+lulus gerbang rilis.
 
 ## Langkah berikutnya
 

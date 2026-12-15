@@ -430,11 +430,26 @@ func ComputeFileSHA256(path string) (string, error) {
 
 // VerifySHA256SumsFile verifies all listed files inside dir against a SHA256SUMS.txt file.
 func VerifySHA256SumsFile(dir, sumsFilename string) (map[string]string, error) {
+	return VerifySHA256SumsSubset(dir, sumsFilename, nil)
+}
+
+// VerifySHA256SumsSubset verifies only the named files. A mode that never
+// flashes the rootfs must not be blocked by its absence, so the caller passes
+// just the artifacts it will actually read. A nil or empty only means every
+// listed file, which is what a backup receipt wants. A named file missing from
+// the manifest is an error, so a package that forgot to list an artifact it
+// ships is caught here rather than as a confusing read failure later.
+func VerifySHA256SumsSubset(dir, sumsFilename string, only []string) (map[string]string, error) {
 	sumsPath := filepath.Join(dir, sumsFilename)
 	raw, err := os.ReadFile(sumsPath)
 	if err != nil {
 		return nil, fmt.Errorf("gagal membaca %s: %w", sumsPath, err)
 	}
+	wanted := make(map[string]bool, len(only))
+	for _, n := range only {
+		wanted[n] = true
+	}
+	listed := make(map[string]bool)
 	checked := make(map[string]string)
 	sc := bufio.NewScanner(bytes.NewReader(raw))
 	for sc.Scan() {
@@ -448,11 +463,20 @@ func VerifySHA256SumsFile(dir, sumsFilename string) (map[string]string, error) {
 		}
 		want := strings.ToLower(fields[0])
 		fname := strings.TrimPrefix(fields[1], "*")
+		listed[fname] = true
+		if len(wanted) > 0 && !wanted[fname] {
+			continue
+		}
 		fpath := filepath.Join(dir, fname)
 		if err := VerifyFileSHA256(fpath, want); err != nil {
 			return nil, err
 		}
 		checked[fname] = want
+	}
+	for _, n := range only {
+		if !listed[n] {
+			return nil, fmt.Errorf("%s tidak mencantumkan %s", sumsFilename, n)
+		}
 	}
 	if len(checked) == 0 {
 		return nil, fmt.Errorf("%s kosong atau tidak valid", sumsPath)

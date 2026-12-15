@@ -99,6 +99,38 @@ func findRootfs(fwDir string) (string, error) {
 	}
 }
 
+const (
+	dtbArtifact    = "clova-128m-final.dtb"
+	kernelArtifact = "vmlinuz-6.12.32-current-meson64"
+	initrdArtifact = "initrd-clova-installer.cpio.gz"
+)
+
+// bootArtifacts are the RAM-boot files every mode needs: they are uploaded to
+// Clova before any operation runs. The rootfs is deliberately not here.
+var bootArtifacts = []string{dtbArtifact, kernelArtifact, initrdArtifact}
+
+// modeNeedsRootfs reports whether the mode writes the rootfs to mtd1. Test RAM
+// Boot Only, Backup Only, Configure Only and Restore Backup never read it, so
+// requiring it would reject a package that is perfectly valid for them.
+func modeNeedsRootfs(mode OperationMode) bool {
+	return mode == ModeFreshInstall || mode == ModeUpdateKeepConfig
+}
+
+// firmwareArtifacts returns the firmware files the mode must find in fwDir,
+// plus the rootfs path when the mode flashes one. Separate from Run so the
+// mode-to-artifact rule is testable without USB hardware.
+func firmwareArtifacts(fwDir string, mode OperationMode) (required []string, rootfsPath string, err error) {
+	required = append(required, bootArtifacts...)
+	if modeNeedsRootfs(mode) {
+		rootfsPath, err = findRootfs(fwDir)
+		if err != nil {
+			return nil, "", err
+		}
+		required = append(required, filepath.Base(rootfsPath))
+	}
+	return required, rootfsPath, nil
+}
+
 // Run executes the complete Clova Xiaozhi Edition workflow end-to-end:
 // 1. Verify local firmware files (SHA256SUMS.txt)
 // 2. Detect Clova USB (RAM Linux RNDIS or U-Boot 1B8E:C003 -> WinUSB RAM Boot)
@@ -107,10 +139,10 @@ func findRootfs(fwDir string) (string, error) {
 // 5. Execute requested operation (Fresh Install with mandatory backup, Update, Configure, Restore, or Backup Only)
 func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	fwDir := filepath.Join(opts.BaseDir, "firmware")
-	dtbPath := filepath.Join(fwDir, "clova-128m-final.dtb")
-	kernelPath := filepath.Join(fwDir, "vmlinuz-6.12.32-current-meson64")
-	initrdPath := filepath.Join(fwDir, "initrd-clova-installer.cpio.gz")
-	rootfsPath, err := findRootfs(fwDir)
+	dtbPath := filepath.Join(fwDir, dtbArtifact)
+	kernelPath := filepath.Join(fwDir, kernelArtifact)
+	initrdPath := filepath.Join(fwDir, initrdArtifact)
+	requiredArtifacts, rootfsPath, err := firmwareArtifacts(fwDir, opts.Mode)
 	if err != nil {
 		return err
 	}
@@ -120,7 +152,7 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	}
 
 	cb.progress("Verifikasi Paket", 5, "Memeriksa integritas SHA256 file firmware...")
-	if _, err := sshflash.VerifySHA256SumsFile(fwDir, "SHA256SUMS.txt"); err != nil {
+	if _, err := sshflash.VerifySHA256SumsSubset(fwDir, "SHA256SUMS.txt", requiredArtifacts); err != nil {
 		return fmt.Errorf("verifikasi paket firmware GAGAL: %w", err)
 	}
 	cb.log("[INIT] Integritas paket firmware (SHA256SUMS.txt) TERVERIFIKASI 100%.")

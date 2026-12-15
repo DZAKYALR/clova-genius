@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"clova-xiaozhi-installer/internal/gui"
 	"clova-xiaozhi-installer/internal/landiscover"
@@ -14,16 +15,45 @@ import (
 	"clova-xiaozhi-installer/internal/usb"
 )
 
+// resolveBaseDir finds the release root: the directory that holds firmware/.
+// The exe normally sits beside firmware/ inside the package folder, but it is
+// also launched from the folder the ZIP was extracted into, so a package
+// directory one level down is accepted too. Getting this wrong surfaced as a
+// confusing "file rootfs tidak ditemukan" from deep inside the flash flow.
 func resolveBaseDir() string {
-	exe, err := os.Executable()
-	if err == nil {
-		dir := filepath.Dir(exe)
-		if _, err := os.Stat(filepath.Join(dir, "firmware")); err == nil {
+	if exe, err := os.Executable(); err == nil {
+		if dir := packageRoot(filepath.Dir(exe)); dir != "" {
 			return dir
 		}
 	}
-	wd, _ := os.Getwd()
-	return wd
+	if wd, err := os.Getwd(); err == nil {
+		if dir := packageRoot(wd); dir != "" {
+			return dir
+		}
+		return wd
+	}
+	return "."
+}
+
+// packageRoot returns dir when dir/firmware exists, or the package directory
+// dir/Clova-Xiaozhi-*/firmware when exactly one is present below it.
+func packageRoot(dir string) string {
+	if isDir(filepath.Join(dir, "firmware")) {
+		return dir
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, "Clova-Xiaozhi-*"))
+	sort.Strings(matches)
+	for _, m := range matches {
+		if isDir(filepath.Join(m, "firmware")) {
+			return m
+		}
+	}
+	return ""
+}
+
+func isDir(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.IsDir()
 }
 
 func main() {

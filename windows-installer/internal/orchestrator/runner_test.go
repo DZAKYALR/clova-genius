@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"clova-xiaozhi-installer/internal/sshflash"
@@ -67,6 +68,63 @@ func TestFindRootfsRefusesAmbiguousOrMissing(t *testing.T) {
 	}
 	if _, err := findRootfs(two); err == nil {
 		t.Fatalf("expected an error when two rootfs images are present")
+	}
+}
+
+// Only the two flash modes read the rootfs. Requiring it for the rest is what
+// made "Test RAM Boot Only" fail with "file rootfs tidak ditemukan" even though
+// that mode never touches the rootfs.
+func TestOnlyFlashModesRequireTheRootfs(t *testing.T) {
+	for _, mode := range []OperationMode{ModeFreshInstall, ModeUpdateKeepConfig} {
+		if !modeNeedsRootfs(mode) {
+			t.Errorf("mode %d flashes the rootfs and must require it", mode)
+		}
+	}
+	for _, mode := range []OperationMode{ModeTestRAMBootOnly, ModeBackupOnly, ModeConfigureOnly, ModeRestoreBackup} {
+		if modeNeedsRootfs(mode) {
+			t.Errorf("mode %d never reads the rootfs and must not require it", mode)
+		}
+	}
+}
+
+// A package that ships the boot chain but no rootfs must still pass validation
+// for a read-only mode: the boot files are present and verified, the rootfs is
+// listed in the manifest but absent, and that absence must be ignored.
+func TestReadOnlyModeValidatesWithoutARootfs(t *testing.T) {
+	fwDir := t.TempDir()
+	sums := ""
+	for _, name := range bootArtifacts {
+		if err := os.WriteFile(filepath.Join(fwDir, name), []byte("boot-"+name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		h, err := sshflash.ComputeFileSHA256(filepath.Join(fwDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sums += h + "  " + name + "\n"
+	}
+	sums += strings.Repeat("0", 64) + "  clova-xiaozhi-v9.9.9-rootfs.tar.gz\n"
+	if err := os.WriteFile(filepath.Join(fwDir, "SHA256SUMS.txt"), []byte(sums), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	required, rootfsPath, err := firmwareArtifacts(fwDir, ModeTestRAMBootOnly)
+	if err != nil {
+		t.Fatalf("Test RAM Boot Only must not need a rootfs: %v", err)
+	}
+	if rootfsPath != "" {
+		t.Fatalf("rootfsPath=%q want empty for a read-only mode", rootfsPath)
+	}
+	if len(required) != len(bootArtifacts) {
+		t.Fatalf("required=%v want just the %d boot artifacts", required, len(bootArtifacts))
+	}
+	if _, err := sshflash.VerifySHA256SumsSubset(fwDir, "SHA256SUMS.txt", required); err != nil {
+		t.Fatalf("verification must skip the absent rootfs: %v", err)
+	}
+
+	// The same directory must still be rejected by a mode that does flash.
+	if _, _, err := firmwareArtifacts(fwDir, ModeFreshInstall); err == nil {
+		t.Fatalf("Fresh Install must require a rootfs")
 	}
 }
 

@@ -91,6 +91,41 @@ func TestVerifySHA256SumsFile(t *testing.T) {
 	}
 }
 
+// A mode that never flashes the rootfs must not be blocked by its absence, so
+// the subset verifier checks only the named files. A named file the manifest
+// forgot to list is still an error, so a package cannot ship an artifact it
+// never declares.
+func TestVerifySHA256SumsSubset(t *testing.T) {
+	tmp := t.TempDir()
+	kernel := filepath.Join(tmp, "vmlinuz-6.12.32-current-meson64")
+	if err := os.WriteFile(kernel, []byte("kernel"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	kernelSum, err := ComputeFileSHA256(kernel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The rootfs is listed in the manifest but deliberately not present.
+	manifest := kernelSum + "  vmlinuz-6.12.32-current-meson64\n" +
+		strings.Repeat("0", 64) + "  clova-xiaozhi-v9.9.9-rootfs.tar.gz\n"
+	if err := os.WriteFile(filepath.Join(tmp, "SHA256SUMS.txt"), []byte(manifest), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := VerifySHA256SumsSubset(tmp, "SHA256SUMS.txt", []string{"vmlinuz-6.12.32-current-meson64"}); err != nil {
+		t.Fatalf("subset verification must ignore the absent rootfs: %v", err)
+	}
+	if _, err := VerifySHA256SumsSubset(tmp, "SHA256SUMS.txt", []string{"vmlinuz-6.12.32-current-meson64", "clova-xiaozhi-v9.9.9-rootfs.tar.gz"}); err == nil {
+		t.Fatalf("a listed but absent file must still fail when it is named")
+	}
+	if _, err := VerifySHA256SumsSubset(tmp, "SHA256SUMS.txt", []string{"not-listed.bin"}); err == nil {
+		t.Fatalf("naming a file the manifest omits must fail")
+	}
+	if _, err := VerifySHA256SumsFile(tmp, "SHA256SUMS.txt"); err == nil {
+		t.Fatalf("verifying every listed file must fail on the absent rootfs")
+	}
+}
+
 func makeMockVerifiedClient(t *testing.T, failStreamOnCmd string) (*Client, *[]string) {
 	t.Helper()
 	var cmds []string
