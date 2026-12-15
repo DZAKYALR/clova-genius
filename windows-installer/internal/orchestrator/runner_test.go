@@ -151,3 +151,36 @@ func TestShippedPackageFirmwareIsDiscoverable(t *testing.T) {
 		}
 	}
 }
+
+// The Tier 4 marker decides whether the update keeps the device's own vendor
+// tree. It is read from the package contents, so a full-rootfs package — the
+// ones already hardware-tested — must not be mistaken for one.
+func TestVendorFromDeviceIsDetectedByThePackageMarker(t *testing.T) {
+	fwDir := t.TempDir()
+	if vendorFromDevice(fwDir) {
+		t.Fatalf("a package with no marker must use the full-rootfs path")
+	}
+	if err := os.WriteFile(filepath.Join(fwDir, vendorFromDeviceArtifact), []byte("{}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if !vendorFromDevice(fwDir) {
+		t.Fatalf("the marker must select the vendor-from-device path")
+	}
+}
+
+// A vendor-from-device package ships no system/workdir, so a Fresh Install would
+// wipe the device's tree with nothing to put back. Refuse it; every mode that
+// keeps the device's content stays allowed.
+func TestVendorFromDeviceRefusesFreshInstallOnly(t *testing.T) {
+	if err := vendorModeConflict(true, ModeFreshInstall); err == nil {
+		t.Fatalf("Fresh Install must be refused for a vendor-from-device package")
+	}
+	for _, mode := range []OperationMode{ModeUpdateKeepConfig, ModeConfigureOnly, ModeBackupOnly, ModeRestoreBackup, ModeTestRAMBootOnly} {
+		if err := vendorModeConflict(true, mode); err != nil {
+			t.Errorf("mode %d keeps the device's content and must be allowed: %v", mode, err)
+		}
+	}
+	if err := vendorModeConflict(false, ModeFreshInstall); err != nil {
+		t.Errorf("a full-rootfs package must still allow Fresh Install: %v", err)
+	}
+}

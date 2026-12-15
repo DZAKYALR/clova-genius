@@ -144,6 +144,29 @@ const (
 	initrdArtifact = "initrd-clova-installer.cpio.gz"
 )
 
+// vendorFromDeviceArtifact marks a Tier 4 package. Its presence means the
+// package deliberately ships no vendor tree and the device's own system/workdir
+// must be carried across the write instead. Detected from the package contents
+// so a full-rootfs package keeps the behaviour it was tested with.
+const vendorFromDeviceArtifact = "vendor-from-device.json"
+
+// vendorFromDevice reports whether fwDir is a Tier 4 (vendor-from-device) package.
+func vendorFromDevice(fwDir string) bool {
+	st, err := os.Stat(filepath.Join(fwDir, vendorFromDeviceArtifact))
+	return err == nil && st.Mode().IsRegular()
+}
+
+// vendorModeConflict refuses a combination that would leave the device with no
+// vendor firmware at all: a package that ships none cannot supply the tree a
+// Fresh Install has just wiped. Kept apart from Run so the rule is testable
+// without USB hardware.
+func vendorModeConflict(vendor bool, mode OperationMode) error {
+	if vendor && mode == ModeFreshInstall {
+		return fmt.Errorf("paket Tier 4 (vendor-from-device) tidak membawa pohon vendor %s, sedangkan Fresh Install menghapus isi perangkat: gunakan mode Update Firmware (pertahankan konfigurasi)", sshflash.VendorTreePath)
+	}
+	return nil
+}
+
 // bootArtifacts are the RAM-boot files every mode needs: they are uploaded to
 // Clova before any operation runs. The rootfs is deliberately not here.
 var bootArtifacts = []string{dtbArtifact, kernelArtifact, initrdArtifact}
@@ -167,6 +190,12 @@ func firmwareArtifacts(fwDir string, mode OperationMode) (required []string, roo
 		}
 		required = append(required, filepath.Base(rootfsPath))
 	}
+	// The Tier 4 marker selects which flash path runs, so its integrity matters
+	// as much as the rootfs it describes: a marker that failed verification
+	// would decide how the partition is written.
+	if vendorFromDevice(fwDir) {
+		required = append(required, vendorFromDeviceArtifact)
+	}
 	return required, rootfsPath, nil
 }
 
@@ -184,6 +213,15 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	initrdPath := filepath.Join(fwDir, initrdArtifact)
 	requiredArtifacts, rootfsPath, err := firmwareArtifacts(fwDir, opts.Mode)
 	if err != nil {
+		return err
+	}
+
+	// A vendor-from-device package has nothing to write for the vendor tree: it
+	// keeps the device's own. Fresh Install wipes the partition and has no tree
+	// to keep, so the two cannot be combined — refuse here rather than flash a
+	// device that boots with no vendor firmware.
+	vendor := vendorFromDevice(fwDir)
+	if err := vendorModeConflict(vendor, opts.Mode); err != nil {
 		return err
 	}
 
@@ -392,7 +430,7 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 			return fmt.Errorf("Update Firmware DIBLOKIR karena checkpoint firmware & konfigurasi gagal: %w", err)
 		}
 		cb.log("[CHECKPOINT] Checkpoint firmware & konfigurasi terverifikasi SHA256 tersimpan di: " + checkpoint.Dir)
-		if err := cli.UpdateFirmware(rootfsPath, checkpoint, func(stage string, pct int, detail string) {
+		if err := cli.UpdateFirmware(rootfsPath, checkpoint, vendor, func(stage string, pct int, detail string) {
 			cb.progress(stage, 80+(pct*20)/100, detail)
 		}, cb.log); err != nil {
 			return err

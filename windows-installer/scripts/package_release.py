@@ -89,8 +89,10 @@ def firmware(data, client, version):
 def main(base, client, exe, destination):
     version = release_version()
     name = f"Clova-Xiaozhi-v{version}-Windows-x64"
+    # This builds the full-rootfs package, so it takes the Tier 1 installer;
+    # Tier 4 derives from the result and is pinned to the same build.
     if (digest(base.read_bytes()), digest(client.read_bytes()), digest(exe.read_bytes())) != (
-            BASE_SHA, EXPECTED_CLIENT, EXPECTED_INSTALLER):
+            BASE_SHA, EXPECTED_CLIENT, EXPECTED_INSTALLER["1"]):
         raise ValueError("unverified package input")
 
     files = {}

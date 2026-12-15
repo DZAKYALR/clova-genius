@@ -227,7 +227,7 @@ func TestUpdateFirmwareRequiresFirmwareAndConfigCheckpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmdsBefore := len(*cmds)
-	if err := c.UpdateFirmware(rootfs, noCfgReceipt, nil, nil); err == nil {
+	if err := c.UpdateFirmware(rootfs, noCfgReceipt, false, nil, nil); err == nil {
 		t.Fatalf("expected UpdateFirmware to block when user-config checkpoint is missing")
 	}
 	if len(*cmds) != cmdsBefore {

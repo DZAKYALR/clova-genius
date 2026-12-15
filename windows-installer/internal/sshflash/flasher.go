@@ -1511,17 +1511,82 @@ echo "FRESH_INSTALL_VERIFIED"
 	return nil
 }
 
+// VendorTreePath is the stock vendor firmware tree. It is the part of the
+// rootfs this project does not own and must not redistribute, so a Tier 4
+// package ships none of it and takes the device's own copy instead.
+const VendorTreePath = "system/workdir"
+
+// VendorTreeRequired are the only files under VendorTreePath the boot chain
+// reaches: /etc/init.d/S05linkplay.sh sources evn_amlogic.sh, which copies
+// lib/alsa to /tmp as the ALSA config and misc/config as the mplayer home.
+// Everything else in the tree is read by vendor binaries this project never
+// starts, so the tree can be smaller than the stock one and still boot.
+var VendorTreeRequired = []string{
+	"system/workdir/evn_amlogic.sh",
+	"system/workdir/misc/config",
+	"system/workdir/lib/alsa/alsa.conf",
+}
+
+// vendorRequireList renders VendorTreeRequired as a shell word list.
+func vendorRequireList() string {
+	return " " + strings.Join(VendorTreeRequired, " ")
+}
+
+// vendorKeepScript moves the device's own vendor tree aside and refuses the
+// update outright when the files the boot chain reads are not there. It runs
+// before anything is wiped, so a device that cannot supply the tree is left
+// untouched rather than flashed with a rootfs that cannot configure ALSA.
+//
+// The move is a rename inside the same filesystem, not a copy: the stock tree
+// is ~48 MB and does not fit in the RAM boot session's tmpfs. /mnt/sys/* does
+// not match a dotfile, so .clova-vendor survives the wipe that follows.
+func vendorKeepScript() string {
+	return `
+# Tier 4: this package ships no vendor tree, so the device's own tree is the
+# only copy. Refuse before wiping if the files the boot chain reads are absent.
+for f in` + vendorRequireList() + `; do
+  [ -e "/mnt/sys/$f" ] || { echo "VENDOR_TREE_MISSING:$f"; exit 1; }
+done
+mv /mnt/sys/system/workdir /mnt/sys/.clova-vendor
+`
+}
+
+// vendorRestoreScript puts the device's own vendor tree back over the newly
+// written rootfs and re-checks it, so a restore that silently did nothing is
+// caught here instead of at the next boot.
+func vendorRestoreScript() string {
+	return `
+rm -rf /mnt/sys/system/workdir
+mkdir -p /mnt/sys/system
+mv /mnt/sys/.clova-vendor /mnt/sys/system/workdir
+for f in` + vendorRequireList() + `; do
+  [ -e "/mnt/sys/$f" ] || { echo "VENDOR_TREE_LOST:$f"; exit 1; }
+done
+`
+}
+
 // UpdateFirmware updates Clova rootfs on mtd1 while preserving user Wi-Fi, Xiaozhi activation,
 // config.json, SSH keys, and Bluetooth pairings intact.
 // BACKEND ENFORCED: Requires a SHA256-verified checkpoint of BOTH firmware (mtd1) AND user config
 // on local PC disk before wiping/writing mtd1.
-func (c *Client) UpdateFirmware(rootfsTarGz string, checkpoint *BackupReceipt, prog ProgressFunc, logFn LogFunc) error {
+//
+// vendorFromDevice is set for a Tier 4 package, which ships no vendor tree:
+// the device's own system/workdir is then kept across the write, so the vendor
+// material is never redistributed and never has to be extracted by hand.
+func (c *Client) UpdateFirmware(rootfsTarGz string, checkpoint *BackupReceipt, vendorFromDevice bool, prog ProgressFunc, logFn LogFunc) error {
 	if err := VerifyBackupReceipt(checkpoint, true); err != nil {
 		return err
 	}
 	if logFn != nil {
 		logFn("[GUARD] Backend mengonfirmasi checkpoint firmware & konfigurasi terverifikasi SHA256 di: " + checkpoint.Dir)
 		logFn("[UPDATE] Mengamankan konfigurasi pengguna (/etc/xiaozhi, SSH, Bluetooth) ke RAM...")
+	}
+	vendorKeep, vendorRestore := "", ""
+	if vendorFromDevice {
+		if logFn != nil {
+			logFn("[UPDATE] Paket Tier 4 tidak membawa pohon vendor: pohon milik perangkat (" + VendorTreePath + ") dipertahankan.")
+		}
+		vendorKeep, vendorRestore = vendorKeepScript(), vendorRestoreScript()
 	}
 	_, err := c.Run(`
 set -e
@@ -1535,7 +1600,7 @@ mount -t ubifs /dev/ubi0_0 /mnt/sys
 [ -f /mnt/sys/etc/xiaozhi-client-id ] && cp -a /mnt/sys/etc/xiaozhi-client-id /tmp/clova-keep/ || true
 [ -d /mnt/sys/etc/dropbear ] && cp -a /mnt/sys/etc/dropbear /tmp/clova-keep/dropbear || true
 [ -d /mnt/sys/root/.ssh ] && cp -a /mnt/sys/root/.ssh /tmp/clova-keep/root_ssh || true
-[ -d /mnt/sys/var/lib/bluetooth ] && cp -a /mnt/sys/var/lib/bluetooth /tmp/clova-keep/bluetooth || true
+[ -d /mnt/sys/var/lib/bluetooth ] && cp -a /mnt/sys/var/lib/bluetooth /tmp/clova-keep/bluetooth || true` + vendorKeep + `
 rm -rf /mnt/sys/*
 `)
 	if err != nil {
@@ -1559,7 +1624,7 @@ mkdir -p /mnt/sys/etc/xiaozhi /mnt/sys/root /mnt/sys/var/lib /mnt/sys/tmp /mnt/s
 [ -f /tmp/clova-keep/xiaozhi-client-id ] && cp -a /tmp/clova-keep/xiaozhi-client-id /mnt/sys/etc/ || true
 [ -d /tmp/clova-keep/dropbear ] && cp -a /tmp/clova-keep/dropbear/. /mnt/sys/etc/dropbear/ || true
 [ -d /tmp/clova-keep/root_ssh ] && { mkdir -p /mnt/sys/root/.ssh; cp -a /tmp/clova-keep/root_ssh/. /mnt/sys/root/.ssh/; chmod 0700 /mnt/sys/root/.ssh; } || true
-[ -d /tmp/clova-keep/bluetooth ] && { mkdir -p /mnt/sys/var/lib/bluetooth; cp -a /tmp/clova-keep/bluetooth/. /mnt/sys/var/lib/bluetooth/; } || true
+[ -d /tmp/clova-keep/bluetooth ] && { mkdir -p /mnt/sys/var/lib/bluetooth; cp -a /tmp/clova-keep/bluetooth/. /mnt/sys/var/lib/bluetooth/; } || true` + vendorRestore + `
 sync
 umount /mnt/sys
 ubidetach -m 1 2>/dev/null || true

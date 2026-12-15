@@ -50,13 +50,21 @@ EXPECTED_CLIENT = "a94e89e67ee33a4df721510459b15927c3cfa40b1ebb30f83ba24822b3b07
 # the USB boot-mode condition, and runs SSH natively — from the earlier builds
 # that reported "RAM Boot Only gagal", blocked every write, or called a verified
 # backup of this very unit a backup of another device.
-# This build adds the USB capture UX: a modeless instruction window while the
-# installer waits for 1B8E:C003, a cancel button gated on the job phase rather
-# than the progress percentage, and a driver install serialised against the
-# capture loop so the two never fight over the same device. The instruction
-# window is owned by and centred on the installer, so it follows the monitor the
-# installer is on instead of the primary desktop.
-EXPECTED_INSTALLER = "bcfdfdcce68459ebe57b13e819c83236aac7edbf848acabca52a1abb2c139aee"
+#
+# It adds the USB capture UX (a modeless instruction window while the installer
+# waits for 1B8E:C003, owned by and centred on the installer, with a cancel
+# button gated on the job phase rather than the progress percentage and a driver
+# install serialised against the capture loop) and, for Tier 4, the
+# vendor-from-device update path.
+#
+# Pinned per tier because the tiers were not all built at the same time: the
+# Tier 2 package is frozen at the installer that passed three cold boots, and
+# rebuilding it would silently swap the artifact the hardware test certified.
+EXPECTED_INSTALLER = {
+    "1": "ccec44c8e6b4726040015d2dfeba5482541ad350e5814a02cb3284c5eeeac02b",
+    "2": "bcfdfdcce68459ebe57b13e819c83236aac7edbf848acabca52a1abb2c139aee",
+    "4": "ccec44c8e6b4726040015d2dfeba5482541ad350e5814a02cb3284c5eeeac02b",
+}
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",
@@ -99,9 +107,21 @@ KEY_SCAN_MAX_BYTES = 16 * 1024 * 1024
 # The vendor tree a package carries, pinned per firmware tier so a silent swap
 # or edit of a vendor binary is caught here rather than on a device. Tier 1
 # ships the whole stock tree; Tier 2 prunes the vendor files the boot chain
-# never reaches. See docs/SANITIZATION-AUDIT.md.
+# never reaches; Tier 4 ships none of it and takes the device's own tree
+# instead, which is what settles the redistribution question. See
+# docs/SANITIZATION-AUDIT.md and docs/DESIGN-TIER4-VENDOR-FROM-DEVICE.md.
 VENDOR_TREE_PREFIX = "system/workdir/"
-EXPECTED_VENDOR_TREE_ENTRIES = {"1": 1054, "2": 94}
+EXPECTED_VENDOR_TREE_ENTRIES = {"1": 1054, "2": 94, "4": 0}
+# The Tier 4 marker: it names the files the device must still supply before the
+# installer may wipe the partition. A package that ships no vendor tree without
+# declaring what it needs is not a Tier 4 package, it is a package that would
+# brick a device, so the list is pinned here and mirrored in the Go updater.
+TIER4_MANIFEST = "vendor-from-device.json"
+TIER4_REQUIRED = [
+    "system/workdir/evn_amlogic.sh",
+    "system/workdir/misc/config",
+    "system/workdir/lib/alsa/alsa.conf",
+]
 
 failures = []
 
@@ -119,10 +139,14 @@ def release_tier(target):
     """Firmware tier, read from the package name like the version.
 
     Tier 1 is the sanitized full image; Tier 2 is the experimental prune of the
-    dead vendor files. Both are pinned separately so the gate knows which vendor
-    tree to expect.
+    dead vendor files; Tier 4 ships no vendor tree at all and takes the device's
+    own. Each is pinned separately so the gate knows which vendor tree to expect.
     """
-    return "2" if "-tier2" in os.path.basename(target.rstrip("/")) else "1"
+    name = os.path.basename(target.rstrip("/"))
+    for tier in ("4", "2"):
+        if f"-tier{tier}" in name:
+            return tier
+    return "1"
 
 
 def check(label, ok, detail=""):
@@ -181,6 +205,10 @@ def main(target):
         "LICENSES.txt", "drivers/zadig-2.9.exe", "firmware/SHA256SUMS.txt",
         f"firmware/clova-xiaozhi-v{ver}-rootfs.tar.gz",
     } | {"firmware/" + b for b in BOOT_CHAIN}
+    if tier == "4":
+        # Without the marker the installer would take the full-rootfs path and
+        # write a rootfs that has no vendor tree at all.
+        expected_files.add(f"firmware/{TIER4_MANIFEST}")
     if is_zip:
         present = {n[len(root):] for n in zf.namelist() if not n.endswith("/")}
         check("no duplicate zip entries", len(zf.namelist()) == len(set(zf.namelist())))
@@ -205,7 +233,7 @@ def main(target):
           b"clova-xiaozhi-*-rootfs.tar.gz" in exe
           and b"clova-xiaozhi-v1.0-rootfs" not in exe)
     check("is the build that separates a healthy RAM session from a NAND finding",
-          hashlib.sha256(exe).hexdigest() == EXPECTED_INSTALLER)
+          hashlib.sha256(exe).hexdigest() == EXPECTED_INSTALLER[tier])
     # Independent of the digest: the strings below only exist in the fixed
     # build, which reported the RAM session as ready instead of failing it.
     check("reports a ready RAM session separately from the NAND audit",
@@ -245,6 +273,8 @@ def main(target):
             digest, _, name = line.partition("  ")
             listed[name.strip()] = digest.strip()
     want = set(BOOT_CHAIN) | {f"clova-xiaozhi-v{ver}-rootfs.tar.gz"}
+    if tier == "4":
+        want.add(TIER4_MANIFEST)
     check("SHA256SUMS covers every firmware file", set(listed) == want, str(sorted(listed)))
     for name, digest in listed.items():
         check(f"SHA256SUMS correct for {name}",
@@ -326,6 +356,22 @@ def main(target):
               len(vendor) == want_vendor,
               f"{len(vendor)} entries, expected {want_vendor}")
 
+        if tier == "4":
+            # Tier 4 ships no vendor tree, so the installer takes the device's.
+            # The marker is what makes that safe: it names the files the device
+            # must still have before the partition may be wiped. A require entry
+            # the package ships anyway would be dead weight; one outside the
+            # vendor tree would mean the package is requiring something it is
+            # supposed to provide.
+            m = json.loads(read(f"firmware/{TIER4_MANIFEST}"))
+            check("Tier 4 names the device as its vendor-tree source",
+                  m.get("base") == "device" and m.get("vendor_tree") == VENDOR_TREE_PREFIX.rstrip("/"),
+                  json.dumps(m, sort_keys=True))
+            check("Tier 4 requires exactly the files the boot chain reads",
+                  m.get("require") == TIER4_REQUIRED, str(m.get("require")))
+            check("Tier 4 requires only files it does not ship",
+                  all(p.startswith(VENDOR_TREE_PREFIX) for p in m.get("require", [])),
+                  str(m.get("require")))
         release = blob("etc/clova-release")
         # The client banner prints whatever CLOVA_VERSION says, so this file is
         # the single source of truth for the version a device reports at boot.
