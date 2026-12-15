@@ -486,6 +486,24 @@ Pemeriksaan silang Tier 4 vs Tier 1 yang sudah lulus hardware: rantai boot
 berkas proyek utuh (klien, model, prompt suara, `clova-release`, `S99xiaozhi`),
 ketiga rahasia vendor tetap absen, dan `.exe` identik di kedua paket.
 
+**Baseline pra-flash Clova #2** (read-only lewat SSH LAN, 2026-12-15, tidak ada
+tulis NAND, tidak ada restart) — pembanding untuk verifikasi sesudah flash:
+
+| hal | nilai |
+|---|---|
+| entri `/system/workdir` | 95 (9 dir + 86 berkas) |
+| ukuran | 368 kB |
+| `evn_amlogic.sh` / `misc/config` / `lib/alsa/alsa.conf` | ADA (556 B / 578 B / 9.092 B) |
+| `/mnt/sys/.clova-vendor` | tidak ada ✅ |
+| `CLOVA_VERSION` | `"1.2.1"` |
+| `mtd4` | `d0558d42798acb90…` |
+| rootfs terpakai | 46.540 / 95.992 kB (48%) |
+| klien | `a94e89e67ee33a4d…` |
+
+Sesudah flash, angka-angka ini harus sama (atau lebih, tidak kurang), dan
+`/mnt/sys/.clova-vendor` harus tetap tidak ada — itu bukti restore berhasil, bukan
+sekadar tidak error.
+
 ## Langkah berikutnya
 
 1. ✅ **Tier 2 ter-flash, tiga cold boot, dan lulus** (2026-12-15) — identitas,
