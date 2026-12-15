@@ -32,6 +32,7 @@ Status: **release candidate, belum diterbitkan.** Menunggu uji perangkat nyata d
 | Installer: larangan ketergantungan ssh/scp/plink | PASS |
 | `go vet` Windows amd64 | bersih |
 | Audit paket rilis | **PASS, 46 pemeriksaan** |
+| Installer menemukan rootfs & memverifikasi SHA256SUMS dari paket nyata | PASS |
 
 ## Audit paket (46 pemeriksaan, semua PASS)
 
