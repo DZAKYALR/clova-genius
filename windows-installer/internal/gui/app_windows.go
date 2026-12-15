@@ -245,12 +245,14 @@ type uiEvent struct {
 	setLANIP   string
 	setActCode string
 	setActStat string
+	setProg    string
 	infoTitle  string
 	infoBody   string
 	hasDone    bool
 	quietDone  bool
 	doneErr    error
 	doneMode   orchestrator.OperationMode
+	doneMAC    string
 }
 
 type installerUI struct {
@@ -574,6 +576,9 @@ func (ui *installerUI) flushEvents() {
 		if ev.setActStat != "" {
 			procSetWindowTextW.Call(ui.lblActStatus, uintptr(unsafe.Pointer(u16(ev.setActStat))))
 		}
+		if ev.setProg != "" {
+			procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16(ev.setProg))))
+		}
 		if ev.infoTitle != "" && ev.infoBody != "" {
 			procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(ev.infoBody))),
 				uintptr(unsafe.Pointer(u16(ev.infoTitle))), mbOK|mbIconInfo)
@@ -618,7 +623,19 @@ func (ui *installerUI) flushEvents() {
 				procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(ev.doneErr.Error()))),
 					uintptr(unsafe.Pointer(u16("Proses Gagal"))), mbOK|mbIconError)
 			case !ev.quietDone:
+				if ev.doneMAC != "" {
+					// Remember the unit this run acted on, so the next LAN scan
+					// does not silently point at a different Clova.
+					if rerr := landiscover.RememberDevice(ev.doneMAC, ""); rerr != nil {
+						ui.appendLogLocal("[LAN] Catatan perangkat terakhir tidak dapat disimpan: " + rerr.Error())
+					} else {
+						ui.appendLogLocal("[LAN] Perangkat terakhir diingat: MAC " + ev.doneMAC)
+					}
+				}
 				ui.showSuccessDialog(ev.doneMode)
+				if rebootsDevice(ev.doneMode) {
+					ui.rediscoverAfterReboot()
+				}
 			}
 		}
 	}
@@ -750,6 +767,7 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 	ui.appendLogLocal("Memulai proses " + edition.Name + "...")
 
 	go func() {
+		var deviceMAC string
 		err := orchestrator.Run(context.Background(), opts, orchestrator.Callbacks{
 			Log: func(msg string) {
 				ui.postEvent(uiEvent{logLine: msg})
@@ -757,8 +775,11 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 			Progress: func(stage string, pct int, detail string) {
 				ui.postEvent(uiEvent{hasProg: true, progStage: stage, progPct: pct, progDetail: detail})
 			},
+			Device: func(mac string) {
+				deviceMAC = mac
+			},
 		})
-		ui.postEvent(uiEvent{hasDone: true, doneErr: err, doneMode: mode})
+		ui.postEvent(uiEvent{hasDone: true, doneErr: err, doneMode: mode, doneMAC: deviceMAC})
 	}()
 }
 
@@ -841,10 +862,65 @@ func (ui *installerUI) startLANScan() {
 			ui.postEvent(uiEvent{logLine: "[LAN] " + line})
 			summary.WriteString(line + "\n")
 		}
-		chosen := landiscover.PreferredHostIP(hosts)
-		summary.WriteString("\nIP " + chosen + " otomatis diisikan. Klik 'Cek Status & Aktivasi' untuk melihat SNTP, OTA, kode aktivasi, dan log runtime.")
-		ui.postEvent(uiEvent{setLANIP: chosen, infoTitle: "Clova Ditemukan di LAN", infoBody: summary.String()})
+		host, why := landiscover.SelectClova(hosts, landiscover.LastDeviceMAC())
+		summary.WriteString("\nIP " + host.IP + " otomatis diisikan — dipilih sebagai " + why + ".")
+		summary.WriteString("\nBila bukan perangkat yang Anda maksud, isi kolom 'IP Clova' manual lalu klik 'Cek Status & Aktivasi'.")
+		ui.postEvent(uiEvent{
+			logLine:   "[LAN] Dipilih " + host.IP + " sebagai " + why + ".",
+			setLANIP:  host.IP,
+			infoTitle: "Clova Ditemukan di LAN",
+			infoBody:  summary.String(),
+		})
 		ui.postEvent(uiEvent{hasDone: true, quietDone: true})
+	}()
+}
+
+// Clova needs roughly half a minute on Wi-Fi after the installer reboots it.
+// Discovery is retried instead of run once, because the operator's next click
+// used to land in that gap and find nothing.
+const (
+	rebootDiscoveryAttempts = 12
+	rebootDiscoveryInterval = 5 * time.Second
+)
+
+// rebootsDevice reports whether a mode restarts Clova, taking it off the
+// network for a while.
+func rebootsDevice(mode orchestrator.OperationMode) bool {
+	switch mode {
+	case orchestrator.ModeFreshInstall, orchestrator.ModeUpdateKeepConfig,
+		orchestrator.ModeConfigureOnly, orchestrator.ModeRestoreBackup:
+		return true
+	}
+	return false
+}
+
+// rediscoverAfterReboot waits in the background for Clova to rejoin the LAN and
+// re-fills the IP field, so the operator does not have to guess when to scan.
+// It never points at a different unit: while a device is remembered, the scan
+// keeps waiting for that MAC.
+func (ui *installerUI) rediscoverAfterReboot() {
+	go func() {
+		mac := landiscover.LastDeviceMAC()
+		ui.postEvent(uiEvent{logLine: fmt.Sprintf(
+			"[LAN] Menunggu Clova kembali ke jaringan (hingga %d detik) setelah reboot...",
+			int(rebootDiscoveryAttempts*rebootDiscoveryInterval/time.Second))})
+		for attempt := 1; attempt <= rebootDiscoveryAttempts; attempt++ {
+			time.Sleep(rebootDiscoveryInterval)
+			hosts, err := landiscover.ScanLANForClova(context.Background(), nil)
+			if err != nil || len(hosts) == 0 {
+				continue
+			}
+			host, why := landiscover.SelectClova(hosts, mac)
+			if host.IP == "" || (mac != "" && !strings.EqualFold(host.MAC, mac)) {
+				continue
+			}
+			ui.postEvent(uiEvent{
+				logLine:  fmt.Sprintf("[LAN] Clova kembali terdeteksi di %s (%s).", host.IP, why),
+				setLANIP: host.IP,
+			})
+			return
+		}
+		ui.postEvent(uiEvent{logLine: "[LAN] Clova belum kembali ke jaringan. Klik 'Deteksi LAN' setelah LED hijau menyala."})
 	}()
 }
 
@@ -878,23 +954,36 @@ func (ui *installerUI) startLANStatusCheck() {
 				ui.postEvent(uiEvent{hasDone: true, doneErr: err})
 				return
 			}
+			var reachable []landiscover.DiscoveredHost
 			for _, h := range hosts {
 				if h.SSHOpen {
-					ip = h.IP
-					break
+					reachable = append(reachable, h)
 				}
 			}
+			host, why := landiscover.SelectClova(reachable, landiscover.LastDeviceMAC())
+			ip = host.IP
 			if ip == "" {
 				ui.postEvent(uiEvent{hasDone: true, doneErr: fmt.Errorf("Clova ditemukan di LAN tetapi port SSH (22) tertutup, jadi kode aktivasi belum bisa dibaca.\n\nSolusi:\n1. Jalankan 'Update Firmware' dengan opsi 'Aktifkan SSH Maintenance' dicentang, atau\n2. Isi 'IP Clova' manual lalu klik 'Cek Status & Aktivasi' bila SSH sudah aktif.\n\nCatatan: Anda tetap bisa membaca kode aktivasi langsung dari speaker setelah Clova menyala.")})
 				return
 			}
-			ui.postEvent(uiEvent{setLANIP: ip})
+			ui.postEvent(uiEvent{logLine: "[LAN] Memakai " + ip + " sebagai " + why + ".", setLANIP: ip})
 		}
 
 		st, err := landiscover.InspectClovaOverSSH(ip, keyPath)
 		if err != nil {
 			ui.postEvent(uiEvent{hasDone: true, doneErr: fmt.Errorf("%w\n\nPeriksa: (1) file SSH private key benar (id_ed25519, bukan .pub, tanpa passphrase), (2) SSH Maintenance aktif di Clova, (3) Clova dan PC berada di jaringan 2.4 GHz yang sama", err)})
 			return
+		}
+
+		// A status check that succeeds is the proof the previous run's failure
+		// was resolved, so the stale verdict is cleared instead of left on screen.
+		ui.postEvent(uiEvent{setProg: "Siap — status Clova terverifikasi."})
+		// The device just read is the one the operator cares about. Remembering
+		// it here keeps discovery pointed at it even before the next write job.
+		if rerr := landiscover.RememberDevice(st.Activation.DeviceID, st.IP); rerr != nil {
+			ui.postEvent(uiEvent{logLine: "[LAN] Catatan perangkat terakhir tidak dapat disimpan: " + rerr.Error()})
+		} else if landiscover.LastDeviceMAC() != "" {
+			ui.postEvent(uiEvent{logLine: "[LAN] Perangkat terakhir diingat: " + st.Activation.DeviceID})
 		}
 
 		ui.postEvent(uiEvent{logLine: fmt.Sprintf("[STATUS] IP Clova      : %s", st.IP)})

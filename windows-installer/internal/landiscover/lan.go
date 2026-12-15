@@ -72,18 +72,31 @@ func (st *RuntimeStatus) ActivationStatusText() string {
 	}
 }
 
-// PreferredHostIP picks the Clova to act on without any hardcoded address: the
-// first host with SSH open, otherwise the first host found.
-func PreferredHostIP(hosts []DiscoveredHost) string {
-	for _, h := range hosts {
-		if h.SSHOpen {
-			return h.IP
+// SelectClova picks the unit to act on and says why, in plain language.
+//
+// A remembered MAC outranks both SSH state and address order: with two Clova
+// ON+ on one LAN, "first host with SSH open" is the lower address, which is
+// often the wrong unit once the operator has been working on the other one. The
+// remembered device is used only while it is actually on the network, so a scan
+// after it is unplugged still falls back to a usable answer.
+func SelectClova(hosts []DiscoveredHost, rememberMAC string) (DiscoveredHost, string) {
+	if mac := normalizeMAC(rememberMAC); mac != "" {
+		for _, h := range hosts {
+			if normalizeMAC(h.MAC) == mac {
+				return h, fmt.Sprintf("perangkat terakhir yang di-update (MAC %s)", mac)
+			}
 		}
 	}
-	if len(hosts) > 0 {
-		return hosts[0].IP
+	if len(hosts) == 0 {
+		return DiscoveredHost{}, ""
 	}
-	return ""
+	const noMemory = "belum ada perangkat yang diingat di jaringan ini"
+	for _, h := range hosts {
+		if h.SSHOpen {
+			return h, "Clova pertama dengan SSH terbuka (" + noMemory + ")"
+		}
+	}
+	return hosts[0], "Clova pertama yang terdeteksi (" + noMemory + ")"
 }
 
 func isClovaMAC(mac string) bool {

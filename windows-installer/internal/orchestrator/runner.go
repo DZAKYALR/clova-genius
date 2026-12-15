@@ -52,6 +52,9 @@ type JobOptions struct {
 type Callbacks struct {
 	Log      func(msg string)
 	Progress func(stage string, pct int, detail string)
+	// Device receives the unit's own wlan0 MAC once the hardware is verified,
+	// so the caller can remember which Clova this run acted on.
+	Device func(mac string)
 }
 
 func (cb Callbacks) log(msg string) {
@@ -63,6 +66,12 @@ func (cb Callbacks) log(msg string) {
 func (cb Callbacks) progress(stage string, pct int, detail string) {
 	if cb.Progress != nil {
 		cb.Progress(stage, pct, detail)
+	}
+}
+
+func (cb Callbacks) device(mac string) {
+	if cb.Device != nil && strings.TrimSpace(mac) != "" {
+		cb.Device(strings.ToLower(strings.TrimSpace(mac)))
 	}
 }
 
@@ -285,6 +294,7 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	if err != nil {
 		return err
 	}
+	cb.device(hw.WiFiMAC)
 
 	// The ECC audit gates NAND writes only. It is deliberately not part of the
 	// RAM boot verdict: reaching RAM Linux can succeed while mtd1 still carries

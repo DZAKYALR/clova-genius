@@ -84,6 +84,10 @@ type HardwareInfo struct {
 	MemTotalKB    string            `json:"mem_total_kb"`
 	MTDTable      string            `json:"mtd_table"`
 	Partitions    map[string]MTDDef `json:"partitions"`
+
+	// WiFiMAC is the unit's own wlan0 address, read from the running device. It
+	// is what lets the installer remember *this* Clova for a later LAN scan.
+	WiFiMAC string `json:"wifi_mac,omitempty"`
 }
 
 type MTDDef struct {
@@ -353,6 +357,8 @@ echo "===MEM==="
 grep '^MemTotal:' /proc/meminfo | awk '{print $2}'
 echo "===MTD==="
 cat /proc/mtd
+echo "===MAC==="
+cat /sys/class/net/wlan0/address 2>/dev/null || echo ""
 `)
 	if err != nil {
 		return nil, fmt.Errorf("gagal membaca informasi kernel/MTD (exit=%d): stdout=%q stderr=%q err=%w",
@@ -370,7 +376,7 @@ cat /proc/mtd
 	for sc.Scan() {
 		line := sc.Text()
 		switch strings.TrimSpace(line) {
-		case "===UNAME===", "===MEM===", "===MTD===":
+		case "===UNAME===", "===MEM===", "===MTD===", "===MAC===":
 			section = strings.TrimSpace(line)
 			continue
 		}
@@ -381,6 +387,8 @@ cat /proc/mtd
 			info.MemTotalKB = strings.TrimSpace(line)
 		case "===MTD===":
 			mtdLines = append(mtdLines, line)
+		case "===MAC===":
+			info.WiFiMAC = strings.ToLower(strings.TrimSpace(line))
 		}
 	}
 	info.MTDTable = strings.Join(mtdLines, "\n")
@@ -399,6 +407,9 @@ cat /proc/mtd
 		logFn(fmt.Sprintf("[HW] TERVERIFIKASI: compatible=%s | model=%q | Kernel %s | MemTotal %s kB",
 			info.Compatible, info.Model, info.Kernel, info.MemTotalKB))
 		logFn("[HW] Layout NAND mtd0..mtd3 cocok 100% (mtd1='system' 112 MiB; mtd0/2/3 dilindungi).")
+		if info.WiFiMAC != "" {
+			logFn("[HW] MAC Wi-Fi unit ini: " + info.WiFiMAC)
+		}
 	}
 	return info, nil
 }

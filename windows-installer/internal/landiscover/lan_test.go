@@ -75,21 +75,55 @@ client_id=11111111-2222-4333-8444-555555555555
 	}
 }
 
-func TestPreferredHostIPPrefersSSHOpenAndNeverHardcodesAnAddress(t *testing.T) {
-	// SSH closed on the first host: the picker must skip it and take the reachable one.
-	hosts := []DiscoveredHost{
-		{IP: "192.168.1.30", SSHOpen: false},
-		{IP: "192.168.1.77", SSHOpen: true},
+// The scan must never hardcode an address, and must never switch away from the
+// unit the operator has been working on just because another Clova has a lower
+// address and also answers on port 22.
+func TestSelectClovaPrefersTheRememberedUnitOverAddressOrder(t *testing.T) {
+	clova1 := DiscoveredHost{IP: "192.168.1.30", MAC: "c0:84:7d:00:00:01", SSHOpen: true}
+	clova2 := DiscoveredHost{IP: "192.168.1.31", MAC: "d4:12:43:87:5b:ea", SSHOpen: true}
+	hosts := []DiscoveredHost{clova1, clova2}
+
+	// Remembering Clova #2 must beat Clova #1's lower address.
+	got, why := SelectClova(hosts, "d4:12:43:87:5b:ea")
+	if got.IP != "192.168.1.31" {
+		t.Fatalf("expected the remembered unit 192.168.1.31, got %q", got.IP)
 	}
-	if got := PreferredHostIP(hosts); got != "192.168.1.77" {
-		t.Fatalf("expected the SSH-open host 192.168.1.77, got %q", got)
+	if !strings.Contains(why, "terakhir") {
+		t.Fatalf("the reason should name the remembered device, got %q", why)
 	}
-	// No host has SSH open: fall back to the first one found.
-	if got := PreferredHostIP([]DiscoveredHost{{IP: "10.0.0.5"}}); got != "10.0.0.5" {
-		t.Fatalf("expected fallback to first host, got %q", got)
+
+	// The remembered unit being absent must fall back, not return nothing.
+	if got, _ := SelectClova([]DiscoveredHost{clova1}, "d4:12:43:87:5b:ea"); got.IP != "192.168.1.30" {
+		t.Fatalf("expected fallback to the only host found, got %q", got.IP)
 	}
-	if got := PreferredHostIP(nil); got != "" {
-		t.Fatalf("expected empty pick for no hosts, got %q", got)
+
+	// A dash-separated MAC is the same device, and case must not matter.
+	if got, _ := SelectClova(hosts, "D4-12-43-87-5B-EA"); got.IP != "192.168.1.31" {
+		t.Fatalf("expected a normalized MAC match, got %q", got.IP)
+	}
+
+	// Without a memory, the first host with SSH open wins; then the first found.
+	if got, _ := SelectClova([]DiscoveredHost{{IP: "192.168.1.30"}, clova2}, ""); got.IP != "192.168.1.31" {
+		t.Fatalf("expected the SSH-open host, got %q", got.IP)
+	}
+	if got, _ := SelectClova([]DiscoveredHost{{IP: "10.0.0.5"}}, ""); got.IP != "10.0.0.5" {
+		t.Fatalf("expected fallback to first host, got %q", got.IP)
+	}
+	if got, _ := SelectClova(nil, "d4:12:43:87:5b:ea"); got.IP != "" {
+		t.Fatalf("expected empty pick for no hosts, got %q", got.IP)
+	}
+}
+
+// A serial number must never be stored or matched as if it were a MAC.
+func TestRememberedDeviceOnlyAcceptsRealMACs(t *testing.T) {
+	if got := normalizeMAC("61533322"); got != "" {
+		t.Fatalf("a serial number must not be accepted as a MAC, got %q", got)
+	}
+	if got := normalizeMAC("d4:12:43:87:5b:ea"); got != "d4:12:43:87:5b:ea" {
+		t.Fatalf("a real MAC must normalize to itself, got %q", got)
+	}
+	if got := normalizeMAC("D4-12-43-87-5B-EA"); got != "d4:12:43:87:5b:ea" {
+		t.Fatalf("dashes and case must normalize, got %q", got)
 	}
 }
 
