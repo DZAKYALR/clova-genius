@@ -50,7 +50,7 @@ EXPECTED_CLIENT = "a94e89e67ee33a4df721510459b15927c3cfa40b1ebb30f83ba24822b3b07
 # the USB boot-mode condition, and runs SSH natively — from the earlier builds
 # that reported "RAM Boot Only gagal", blocked every write, or called a verified
 # backup of this very unit a backup of another device.
-EXPECTED_INSTALLER = "74a3e5503a93a1059e9e457c1543f44414dfc3d2aaba2ec31f5984bbb7754700"
+EXPECTED_INSTALLER = "7207a227fbdfbc9efceb8d17b61d424614342be61378ec861dd58626123ee909"
 # Nothing personal may survive the DLP filter.
 MUST_BE_ABSENT = (
     "etc/xiaozhi/wakeword.json",
