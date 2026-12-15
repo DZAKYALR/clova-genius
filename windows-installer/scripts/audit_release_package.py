@@ -78,21 +78,24 @@ VENDOR_SECRETS = (
     "system/workdir/ble_local_keys",
     "etc/dhcpcd.secret",
 )
-# PEM private-key headers. Only small non-ELF files are scanned: vendor
-# libraries link OpenSSL, whose PEM header constants would otherwise match
-# inside libhrsc.so and look like a leaked key.
-SECRET_MARKERS = (
-    b"-----BEGIN OPENSSH PRIVATE KEY-----",
-    b"-----BEGIN RSA PRIVATE KEY-----",
-    b"-----BEGIN EC PRIVATE KEY-----",
-    b"-----BEGIN DSA PRIVATE KEY-----",
-    b"-----BEGIN PRIVATE KEY-----",
+# A real PEM private key is a header, a base64 body and a matching footer. The
+# OpenSSL PEM header constants linked into vendor libraries (libhrsc.so and
+# friends) are NUL-separated bare strings with no body and no matching footer,
+# so requiring the whole block distinguishes a leaked key from a library
+# constant instead of skipping every ELF file.
+PEM_KEY_BLOCK = re.compile(
+    rb"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----\r?\n"
+    rb"(?:[A-Za-z0-9+/=]{1,76}\r?\n)+"
+    rb"-----END \1-----"
 )
-# The release is the stock vendor image with our files swapped in. Pinning the
-# vendor tree's size catches a silent swap or edit of a vendor binary here
-# rather than on a device.
+# Scan every shipped file up to this size, ELF included.
+KEY_SCAN_MAX_BYTES = 16 * 1024 * 1024
+# The vendor tree a package carries, pinned per firmware tier so a silent swap
+# or edit of a vendor binary is caught here rather than on a device. Tier 1
+# ships the whole stock tree; Tier 2 prunes the vendor files the boot chain
+# never reaches. See docs/SANITIZATION-AUDIT.md.
 VENDOR_TREE_PREFIX = "system/workdir/"
-EXPECTED_VENDOR_TREE_ENTRIES = 1054
+EXPECTED_VENDOR_TREE_ENTRIES = {"1": 1054, "2": 94}
 
 failures = []
 
@@ -104,6 +107,16 @@ def release_version(target):
         print(f"cannot read a release version from {os.path.basename(target)}")
         sys.exit(2)
     return match.group(1)
+
+
+def release_tier(target):
+    """Firmware tier, read from the package name like the version.
+
+    Tier 1 is the sanitized full image; Tier 2 is the experimental prune of the
+    dead vendor files. Both are pinned separately so the gate knows which vendor
+    tree to expect.
+    """
+    return "2" if "-tier2" in os.path.basename(target.rstrip("/")) else "1"
 
 
 def check(label, ok, detail=""):
@@ -132,6 +145,7 @@ def wav_is_48k_stereo_s16(data):
 
 def main(target):
     ver = release_version(target)
+    tier = release_tier(target)
     is_zip = target.endswith(".zip")
     if is_zip:
         zf = zipfile.ZipFile(target)
@@ -290,20 +304,21 @@ def main(target):
         for name in VENDOR_SECRETS:
             check(f"vendor secret dropped: {name}", name not in members)
         leaks = []
+        scanned = 0
         for name, member in members.items():
-            if not member.isfile() or member.size > 256 * 1024:
+            if not member.isfile() or member.size > KEY_SCAN_MAX_BYTES:
                 continue
-            data = blob(name)
-            if data[:4] == b"\x7fELF":
-                continue
-            for marker in SECRET_MARKERS:
-                if marker in data:
-                    leaks.append(f"{name}: {marker.decode()}")
-        check("no private key material in any shipped text file", not leaks, str(leaks))
+            scanned += 1
+            match = PEM_KEY_BLOCK.search(blob(name))
+            if match:
+                leaks.append(f"{name}: {match.group(1).decode()}")
+        check(f"no real private key block in any shipped file ({scanned} scanned)",
+              not leaks, str(leaks))
         vendor = [n for n in members if n.startswith(VENDOR_TREE_PREFIX)]
-        check("carries the stock vendor firmware tree it patches",
-              len(vendor) == EXPECTED_VENDOR_TREE_ENTRIES,
-              f"{len(vendor)} entries, expected {EXPECTED_VENDOR_TREE_ENTRIES}")
+        want_vendor = EXPECTED_VENDOR_TREE_ENTRIES[tier]
+        check(f"carries the Tier {tier} vendor tree it declares",
+              len(vendor) == want_vendor,
+              f"{len(vendor)} entries, expected {want_vendor}")
 
         release = blob("etc/clova-release")
         # The client banner prints whatever CLOVA_VERSION says, so this file is
@@ -330,7 +345,50 @@ def main(target):
     print("[AUDIT] PASSED: every release claim is backed by the package contents")
 
 
+def self_test():
+    """Prove the PEM discriminator separates a real key from library constants.
+
+    The gate must scan binaries, not skip them, so it needs to tell an embedded
+    key from the bare OpenSSL header strings that every TLS-linked vendor
+    library carries. A guard that silently stops distinguishing the two would
+    either miss a real leak or fail every release, so it is tested here.
+    """
+    real = (
+        b"-----BEGIN PRIVATE KEY-----\n"
+        b"MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\n"
+        b"MzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDuictGeurT8jNbvJZHtCSuYEvu\n"
+        b"NMoSfRZaYGa1nidRGVJmZQRoV1JPGEHTKY8k7GZRpQnM4vNWYfJ4bSTKrhPTBQl7\n"
+        b"-----END PRIVATE KEY-----\n"
+    )
+    openssl_constants = (
+        b"\x00-----END PRIVATE KEY-----\x00-----BEGIN PRIVATE KEY-----\x00"
+        b"-----END RSA PRIVATE KEY-----\x00-----BEGIN RSA PRIVATE KEY-----\x00-----END X509"
+    )
+    header_only = b"-----BEGIN PRIVATE KEY-----\nnot base64 at all\n-----END PRIVATE KEY-----\n"
+    cases = [
+        ("a real PEM private key is detected", real, True),
+        ("OpenSSL PEM header constants are not a key", openssl_constants, False),
+        ("a header without a base64 body is not a key", header_only, False),
+        ("an ELF-wrapped real key is still detected",
+         b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 64 + real + b"\x00" * 64, True),
+        ("an ELF-wrapped constants blob is not a key",
+         b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 64 + openssl_constants, False),
+    ]
+    failures = []
+    for label, data, want in cases:
+        got = PEM_KEY_BLOCK.search(data) is not None
+        print(f"  {'PASS' if got == want else 'FAIL'}  {label}")
+        if got != want:
+            failures.append(label)
+    if failures:
+        raise SystemExit(f"[SELF-TEST] FAILED: {failures}")
+    print("[SELF-TEST] PEM discriminator behaves as intended")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 2 and sys.argv[1] == "--self-test":
+        self_test()
+        sys.exit(0)
     if len(sys.argv) != 2:
         print(__doc__)
         sys.exit(2)

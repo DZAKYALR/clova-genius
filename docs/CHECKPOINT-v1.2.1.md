@@ -86,6 +86,42 @@ Atas instruksi pemilik, sanitasi diprioritaskan sebelum rilis v1.2.1. Laporan:
   diverifikasi**: restore menghasilkan digest klien `b4a6797b…` yang sama persis
   dengan biner hidup di perangkat.
 
+## Tier 2 & penguatan gerbang (2026-12-15, lanjutan)
+
+Atas instruksi pemilik, disiapkan kandidat Tier 2 terpisah dan gerbang diperkuat.
+
+- **Gerbang kini memindai ELF juga.** Pemeriksaan lama melewati semua ELF untuk
+  menghindari positif palsu dari konstanta OpenSSL di `libhrsc.so`. Diganti dengan
+  `PEM_KEY_BLOCK` — regex yang mensyaratkan **header + badan base64 + footer**
+  yang cocok, jadi blok kunci privat nyata terdeteksi bahkan di dalam ELF,
+  sementara konstanta `-----BEGIN PRIVATE KEY-----` tanpa badan tetap lolos.
+  `--self-test` menguji 5 kasus (kunci nyata, konstanta OpenSSL, header tanpa
+  badan, kunci di dalam ELF, konstanta di dalam ELF).
+  Hasil: paket tersanitasi memindai **1.283 berkas termasuk seluruh ELF** dan
+  tetap hanya menemukan satu kunci nyata di RC1 (`stunnel.pem`).
+- **Gerbang sadar-tier.** `release_tier()` membaca tier dari nama paket;
+  `EXPECTED_VENDOR_TREE_ENTRIES` kini dict `{"1": 1054, "2": 94}`.
+- **Kandidat Tier 2** dibuat oleh `windows-installer/scripts/tier2_prune.py`
+  (dari paket Tier 1, bukan dari sumber). Hanya berkas vendor yang benar-benar
+  disentuh rantai boot yang dipertahankan: `evn_amlogic.sh`, `lib/alsa/**`,
+  `misc/config`, plus beberapa berkas utilitas. **960 berkas vendor dibuang.**
+  - rootfs: 76,2 MB → **41,7 MB** (−45%)
+  - ZIP: 104 MB → **69,7 MB** (−33%)
+  - digest: `fd644a6a…` (audit **lulus**)
+  - Tier 1 tetap utuh sebagai fallback (`f62a1618…`).
+- **Harness perbandingan**: `compare_candidates.py` (ukuran paket/rootfs, entri,
+  rincian per-pohon, daftar berkas yang dibuang) dan `device_metrics.sh`
+  (RAM/RSS via `/proc`, waktu boot, stabilitas — **baca-saja**, sudah diuji ke
+  Clova #2). Baseline pra-update tercatat: klien RSS **10.228 kB**, bebas 6 MB,
+  klien mulai pada detik **28** setelah boot.
+- **Security advisory + rencana penarikan** siap sebagai draf:
+  `docs/SECURITY-ADVISORY-vendor-secrets.md`. Fase F1–F4 non-destruktif,
+  F5–F6 (opsional/penghapusan) menunggu persetujuan eksplisit. Belum diterbitkan.
+- **Desain Tier 4** selesai: `docs/DESIGN-TIER4-VENDOR-FROM-DEVICE.md` — installer
+  membaca pohon vendor dari perangkat pengguna (atau arsip backup), menggabungkan
+  dengan overlay di PC, dan **berhenti sebelum menulis NAND** bila berkas wajib
+  hilang. Rootfs perangkat tidak pernah diunggah.
+
 ## Langkah berikutnya
 
 1. **Power cycle Clova #2** (butuh tindakan fisik pemilik) agar `dropbear` hidup kembali — ini juga langkah awal USB Boot Mode.

@@ -45,3 +45,6 @@ build/
 __pycache__/
 *.pyc
 .DS_Store
+# Device metrics contain live credentials (Device Plane token, Wi-Fi) even
+# after redaction. Local diagnostic only — never committed or shipped.
+windows-installer/scripts/metrics-*.txt

@@ -41,11 +41,15 @@ kata pemicu) tidak disentuh.
 | J | Atribusi Mozilla CA bundle (MPL-2.0) | **selesai** |
 | K | Perluas `build_public_rootfs.py` dengan daftar blokir material vendor/rahasia | **selesai** (+ `--self-test`) |
 | L | Gerbang rilis permanen: secret scanning + provenance | **selesai** — 5 pemeriksaan baru di `audit_release_package.py` |
+| L2 | Perkuat gerbang: pindai **ELF juga**, bedakan blok kunci privat nyata dari konstanta header PEM | **selesai** — `PEM_KEY_BLOCK` (header+badan base64+footer); `--self-test` 5 kasus |
+| L3 | Gerbang sadar-tier (Tier 1 vs Tier 2) dengan patokan entri pohon vendor per-tier | **selesai** — `release_tier()` + `EXPECTED_VENDOR_TREE_ENTRIES` dict |
 | M | Audit seluruh GitHub Release sebelumnya + rekomendasi | **selesai** — `docs/GITHUB-RELEASES-REMEDIATION.md` (belum ada tindakan destruktif) |
-| N | Terbitkan catatan keamanan untuk aset v1.0–v1.2 yang memuat kunci vendor | **menunggu persetujuan pemilik** |
-| O | Buang biner vendor mati (Tier 2, ± 45 MiB) | **butuh uji perangkat** — lihat `SANITIZATION-AUDIT.md` §4 |
-| P | Desain "ambil pohon vendor dari perangkat sendiri" (Tier 4) | **butuh perubahan installer + uji perangkat** |
+| N | Security advisory + rencana penarikan aset lama | **draf siap** — `docs/SECURITY-ADVISORY-vendor-secrets.md`; **menunggu persetujuan pemilik** |
+| O | Buat kandidat Tier 2 (buang biner vendor mati) + harness perbandingan | **kandidat siap** — `tier2_prune.py`, `compare_candidates.py`, `device_metrics.sh`; **butuh uji perangkat** |
+| P | Desain "ambil pohon vendor dari perangkat sendiri" (Tier 4) | **desain selesai** — `docs/DESIGN-TIER4-VENDOR-FROM-DEVICE.md`; **butuh perubahan installer + uji perangkat** |
 | Q | `E` — arsip filesystem Clova #2 | **selesai** — 2.144 entri, restore terverifikasi |
+| R | Uji perangkat Tier 1 (installer, USB boot, native SSH, suara Dewi, aktivasi ulang) | **menunggu unbind pemilik** |
+| S | Uji perangkat Tier 2 + ukur ukuran/RAM/boot/stabilitas vs Tier 1 | **menunggu Tier 1 lulus** |
 
 ## Tidak diadopsi dari upstream
 
