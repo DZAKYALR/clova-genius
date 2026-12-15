@@ -18,6 +18,11 @@
 | **Go Standard Library, `golang.org/x/crypto`, `golang.org/x/sys`** | Runtime Windows `.exe`, SSH client native, Win32/WinUSB syscalls | BSD-3-Clause | https://go.dev |
 | **gorilla/websocket** | Klien WebSocket Xiaozhi / Tenclass | BSD-2-Clause | https://github.com/gorilla/websocket |
 
+## Atribusi & Referensi
+
+- **MNIROY-Clova-Xiaozhi** (https://github.com/mniroy/MNIROY-Clova-Xiaozhi) adalah proyek komunitas yang membawa Xiaozhi ke Clova ON+ dan disebut sebagai **referensi** untuk pola bring-up perangkat (mic `plughw:0,2`, `pcm2opus` 16 kHz, OTA Tenclass `api.tenclass.net`) dan konsep captive portal AP. Repositori dan aset rilisnya **tidak memiliki lisensi apa pun**, sehingga berstatus *all rights reserved*. Paket Clova Xiaozhi Edition **tidak mendistribusikan ulang** kode, biner, atau aset audio MNIROY; mesin wake word, captive portal, installer, Bluetooth, dan audio proyek ini ditulis sendiri. Perbandingan lengkap ada di `docs/MNIROY-UPSTREAM-AUDIT.md`.
+- **Xiaozhi / Tenclass** menyediakan layanan OTA dan backend suara di `api.tenclass.net`; klien ini hanya berbicara lewat protokol publiknya.
+
 ## Catatan Kepatuhan
 - Seluruh komponen GPL/LGPL yang didistribusikan secara biner dalam paket rilis (kernel Linux 6.12.32, BusyBox, Dropbear, BlueZ, Zadig/libwdi) digunakan tanpa perubahan tertutup; kode sumber upstream tersedia melalui tautan resmi di atas.
 - Firmware publik tidak menyertakan kunci privat, token layanan pihak ketiga, maupun data pribadi pengguna.

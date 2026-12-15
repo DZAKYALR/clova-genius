@@ -33,6 +33,11 @@ backups/
 *.wav
 *.pcm
 *.tflite
+# Embedded voice assets the client links with //go:embed must stay in the repo,
+# otherwise a fresh clone cannot build. (Added before the rules above existed;
+# these negations keep new ones trackable.)
+!core-firmware/client/actvoice/*.pcm
+!core-firmware/client/btvoice/*.pcm
 clova-nand-tool-arm64
 release-staging/
 dist/

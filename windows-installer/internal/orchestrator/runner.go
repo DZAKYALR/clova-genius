@@ -452,7 +452,15 @@ func waitAndCatchUBoot(ctx context.Context, cb Callbacks) (usb.Transport, string
 	}
 
 	if lastErrMsg != "" {
-		return nil, "", false, fmt.Errorf("timeout 120 detik menunggu Clova U-Boot (1B8E:C003). Error terakhir: %s", lastErrMsg)
+		return nil, "", false, fmt.Errorf("timeout 120 detik menunggu Clova U-Boot (1B8E:C003). Error terakhir: %s\n%s", lastErrMsg, usbBootModeHint())
 	}
-	return nil, "", false, fmt.Errorf("timeout 120 detik menunggu Clova U-Boot (1B8E:C003). Pastikan kabel USB-A terhubung langsung ke port USB-A PC")
+	return nil, "", false, fmt.Errorf("timeout 120 detik menunggu Clova U-Boot (1B8E:C003). %s", usbBootModeHint())
+}
+
+// usbBootModeHint re-reads the current USB state and returns the plain-language
+// checks for it, so a timeout always tells the user what to try next.
+func usbBootModeHint() string {
+	det := usb.DetectClovaDevices()
+	_, guidance := usb.DiagnoseBootMode(det, nil)
+	return guidance
 }

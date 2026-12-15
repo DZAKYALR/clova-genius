@@ -62,6 +62,15 @@ var (
 	procSHGetPathFromIDListW = modShell32.NewProc("SHGetPathFromIDListW")
 	procCoTaskMemFree        = modOle32.NewProc("CoTaskMemFree")
 	procGetOpenFileNameW     = modComdlg32.NewProc("GetOpenFileNameW")
+	procShellExecuteW        = modShell32.NewProc("ShellExecuteW")
+	procOpenClipboard        = modUser32.NewProc("OpenClipboard")
+	procEmptyClipboard       = modUser32.NewProc("EmptyClipboard")
+	procSetClipboardData     = modUser32.NewProc("SetClipboardData")
+	procCloseClipboard       = modUser32.NewProc("CloseClipboard")
+	procGlobalAlloc          = modKernel32.NewProc("GlobalAlloc")
+	procGlobalLock           = modKernel32.NewProc("GlobalLock")
+	procGlobalUnlock         = modKernel32.NewProc("GlobalUnlock")
+	procRtlMoveMemory        = modKernel32.NewProc("RtlMoveMemory")
 )
 
 const (
@@ -129,6 +138,11 @@ const (
 	idYes          = 6
 
 	timerUSB = 1
+
+	cfUnicodeText  = 13
+	gmemMoveable   = 0x0002
+	swShowNormal   = 1
+	xiaozhiSiteURL = "https://xiaozhi.me"
 )
 
 // Control IDs
@@ -150,6 +164,8 @@ const (
 	idBtnLANScan  = 1040
 	idBtnLANKey   = 1041
 	idBtnLANCheck = 1042
+	idBtnCopyCode = 1043
+	idBtnOpenSite = 1044
 )
 
 type wndClassExW struct {
@@ -227,6 +243,8 @@ type uiEvent struct {
 	progPct    int
 	progDetail string
 	setLANIP   string
+	setActCode string
+	setActStat string
 	infoTitle  string
 	infoBody   string
 	hasDone    bool
@@ -243,37 +261,41 @@ type installerUI struct {
 	hBold   uintptr
 	hMono   uintptr
 
-	lblUSB      uintptr
-	btnDriver   uintptr
-	btnTestRAM  uintptr
-	btnBackup   uintptr
-	btnGuide    uintptr
-	radFresh    uintptr
-	radUpdate   uintptr
-	radConfig   uintptr
-	radRestore  uintptr
-	radTestRAM  uintptr
-	edtSSID     uintptr
-	edtPass     uintptr
-	edtDevName  uintptr
-	edtOTA      uintptr
-	cboWake     uintptr
-	edtPlaneWS  uintptr
-	chkSSH      uintptr
-	edtSSHKey   uintptr
-	btnSSHKey   uintptr
-	edtBakDir   uintptr
-	btnBakDir   uintptr
-	chkMandBak  uintptr
-	edtLANIP    uintptr
-	btnLANScan  uintptr
-	edtLANKey   uintptr
-	btnLANKey   uintptr
-	btnLANCheck uintptr
-	btnStart    uintptr
-	lblProgress uintptr
-	progBar     uintptr
-	edtLog      uintptr
+	lblUSB       uintptr
+	btnDriver    uintptr
+	btnTestRAM   uintptr
+	btnBackup    uintptr
+	btnGuide     uintptr
+	radFresh     uintptr
+	radUpdate    uintptr
+	radConfig    uintptr
+	radRestore   uintptr
+	radTestRAM   uintptr
+	edtSSID      uintptr
+	edtPass      uintptr
+	edtDevName   uintptr
+	edtOTA       uintptr
+	cboWake      uintptr
+	edtPlaneWS   uintptr
+	chkSSH       uintptr
+	edtSSHKey    uintptr
+	btnSSHKey    uintptr
+	edtBakDir    uintptr
+	btnBakDir    uintptr
+	chkMandBak   uintptr
+	edtLANIP     uintptr
+	btnLANScan   uintptr
+	edtLANKey    uintptr
+	btnLANKey    uintptr
+	btnLANCheck  uintptr
+	lblActStatus uintptr
+	edtActCode   uintptr
+	btnCopyCode  uintptr
+	btnOpenSite  uintptr
+	btnStart     uintptr
+	lblProgress  uintptr
+	progBar      uintptr
+	edtLog       uintptr
 
 	mu      sync.Mutex
 	running bool
@@ -317,7 +339,7 @@ func RunGUI(baseDir string) error {
 		return fmt.Errorf("RegisterClassExW gagal: %w", err)
 	}
 
-	const winW, winH = 810, 866
+	const winW, winH = 810, 886
 	scrW, _, _ := procGetSystemMetrics.Call(smCxScreen)
 	scrH, _, _ := procGetSystemMetrics.Call(smCyScreen)
 	x := int32(0)
@@ -457,7 +479,7 @@ func (ui *installerUI) createControls() {
 	procEnableWindow.Call(ui.chkMandBak, 0)
 
 	// Section 4: Deteksi LAN, Status Runtime & Kode Aktivasi Xiaozhi (Pasca Reboot)
-	ui.addCtrl(0, "BUTTON", " 4. Deteksi Clova di LAN, Diagnostik SSH && Kode Aktivasi Xiaozhi ", bsGroupBox, 16, 528, 762, 58, 0, ui.hFont)
+	ui.addCtrl(0, "BUTTON", " 4. Deteksi Clova di LAN, Diagnostik SSH && Kode Aktivasi Xiaozhi ", bsGroupBox, 16, 528, 762, 92, 0, ui.hFont)
 	ui.addCtrl(0, "STATIC", "IP Clova:", 0, 28, 552, 56, 20, 0, ui.hFont)
 	ui.edtLANIP = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 86, 548, 114, 24, 0, ui.hFont)
 	ui.btnLANScan = ui.addCtrl(0, "BUTTON", "Deteksi LAN", bsPushButton|wsTabStop, 206, 548, 86, 24, idBtnLANScan, ui.hFont)
@@ -466,16 +488,24 @@ func (ui *installerUI) createControls() {
 	ui.btnLANKey = ui.addCtrl(0, "BUTTON", "Pilih", bsPushButton|wsTabStop, 562, 548, 48, 24, idBtnLANKey, ui.hFont)
 	ui.btnLANCheck = ui.addCtrl(0, "BUTTON", "Cek Status && Aktivasi", bsPushButton|wsTabStop, 616, 548, 148, 24, idBtnLANCheck, ui.hFont)
 
+	// Row 2: activation code, copy and xiaozhi.me shortcut (no speaker needed)
+	ui.addCtrl(0, "STATIC", "Status Aktivasi:", 0, 28, 582, 104, 20, 0, ui.hFont)
+	ui.lblActStatus = ui.addCtrl(0, "STATIC", "belum diperiksa", 0, 134, 582, 300, 20, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Kode:", 0, 440, 582, 40, 20, 0, ui.hFont)
+	ui.edtActCode = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|esReadOnly, 484, 578, 86, 24, 0, ui.hFont)
+	ui.btnCopyCode = ui.addCtrl(0, "BUTTON", "Salin Kode", bsPushButton|wsTabStop, 574, 578, 90, 24, idBtnCopyCode, ui.hFont)
+	ui.btnOpenSite = ui.addCtrl(0, "BUTTON", "Buka xiaozhi.me", bsPushButton|wsTabStop, 668, 578, 94, 24, idBtnOpenSite, ui.hFont)
+
 	// Section 5: Action + Progress
-	ui.btnStart = ui.addCtrl(0, "BUTTON", "MULAI PROSES", bsDefPushButton|wsTabStop, 16, 594, 190, 34, idBtnStart, ui.hBold)
-	ui.lblProgress = ui.addCtrl(0, "STATIC", "Siap. Disarankan jalankan 'Test RAM Boot Only' terlebih dahulu (tanpa tulis NAND).", 0, 218, 592, 560, 18, 0, ui.hFont)
-	ui.progBar = ui.addCtrl(0, "msctls_progress32", "", 0, 218, 612, 560, 18, 0, 0)
+	ui.btnStart = ui.addCtrl(0, "BUTTON", "MULAI PROSES", bsDefPushButton|wsTabStop, 16, 626, 190, 34, idBtnStart, ui.hBold)
+	ui.lblProgress = ui.addCtrl(0, "STATIC", "Siap. Disarankan jalankan 'Test RAM Boot Only' terlebih dahulu (tanpa tulis NAND).", 0, 218, 624, 560, 18, 0, ui.hFont)
+	ui.progBar = ui.addCtrl(0, "msctls_progress32", "", 0, 218, 644, 560, 18, 0, 0)
 	procSendMessageW.Call(ui.progBar, pbmSetRange32, 0, 100)
 	procSendMessageW.Call(ui.progBar, pbmSetPos, 0, 0)
 
 	// Section 6: Live Log
-	ui.addCtrl(0, "STATIC", "Log Instalasi && Diagnostik Real-Time:", 0, 16, 638, 280, 18, 0, ui.hFont)
-	ui.edtLog = ui.addCtrl(wsExClientEdge, "EDIT", "", esMultiline|esAutoVScroll|esReadOnly|wsVScroll|wsBorder, 16, 658, 762, 160, 0, ui.hMono)
+	ui.addCtrl(0, "STATIC", "Log Instalasi && Diagnostik Real-Time:", 0, 16, 672, 280, 18, 0, ui.hFont)
+	ui.edtLog = ui.addCtrl(wsExClientEdge, "EDIT", "", esMultiline|esAutoVScroll|esReadOnly|wsVScroll|wsBorder, 16, 692, 762, 170, 0, ui.hMono)
 
 	ui.appendLogLocal("Selamat datang di " + edition.Name + " Windows 64-bit Installer.")
 	ui.appendLogLocal("Catatan Penting:")
@@ -537,6 +567,12 @@ func (ui *installerUI) flushEvents() {
 		}
 		if ev.setLANIP != "" {
 			procSetWindowTextW.Call(ui.edtLANIP, uintptr(unsafe.Pointer(u16(ev.setLANIP))))
+		}
+		if ev.setActCode != "" {
+			procSetWindowTextW.Call(ui.edtActCode, uintptr(unsafe.Pointer(u16(ev.setActCode))))
+		}
+		if ev.setActStat != "" {
+			procSetWindowTextW.Call(ui.lblActStatus, uintptr(unsafe.Pointer(u16(ev.setActStat))))
 		}
 		if ev.infoTitle != "" && ev.infoBody != "" {
 			procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(ev.infoBody))),
@@ -616,6 +652,9 @@ func (ui *installerUI) refreshUSBStatus() {
 		ui.lastUSB = s
 		procSetWindowTextW.Call(ui.lblUSB, uintptr(unsafe.Pointer(u16("Status USB: "+s))))
 		ui.appendLogLocal("[USB] " + s)
+		if _, guidance := usb.DiagnoseBootMode(det, nil); guidance != "" && det.State != usb.StateDisconnected {
+			ui.appendLogLocal("[USB] " + guidance)
+		}
 	}
 }
 
@@ -726,9 +765,10 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 func (ui *installerUI) showGuideDialog() {
 	txt := "PANDUAN AKTIVASI XIAOZHI & MCP ENDPOINT\n\n" +
 		"1. Setelah Fresh Install selesai, cabut USB dari PC lalu nyalakan Clova dengan adaptor USB-C 5V biasa.\n" +
-		"2. Tunggu ~30 detik sampai terdengar bunyi siap (chime) dan LED berubah HIJAU.\n" +
-		"3. Ucapkan 'Alexa' atau tekan tombol O sekali — Clova akan membacakan kode aktivasi 6-digit.\n" +
+		"2. Tunggu ~30 detik sampai terdengar bunyi siap (chime); Clova akan langsung MEMBACAKAN kode aktivasi 6-digit dengan suara Dewi.\n" +
+		"3. Bila kode terlewat: tekan tombol O sekali — Clova membacakan ulang kode aktivasi 6-digit (tanpa reboot).\n" +
 		"4. Buka https://xiaozhi.me -> login akun Xiaozhi Anda -> Add Device -> masukkan kode 6-digit.\n" +
+		"   Kode juga bisa dibaca otomatis lewat USB/LAN: pakai tombol 'Cek Status & Aktivasi', lalu 'Salin Kode'.\n" +
 		"5. Untuk MCP Endpoint (opsional): buka pengaturan Agent Clova Anda di xiaozhi.me -> MCP Endpoint -> hubungkan ke server MCP pilihan Anda.\n\n" +
 		"Kontrol Tombol Fisik Clova ON+:\n" +
 		"• O (tekan): Mulai bicara / barge-in   |   O (double-click): Stop media + dengar\n" +
@@ -746,8 +786,8 @@ func (ui *installerUI) showSuccessDialog(mode orchestrator.OperationMode) {
 		msg = "Fresh Install " + edition.Name + " BERHASIL!\n\n" +
 			"Langkah selanjutnya:\n" +
 			"1. Cabut Clova dari PC dan nyalakan dengan adaptor USB-C biasa.\n" +
-			"2. Tunggu ~30 detik sampai LED hijau & bunyi siap.\n" +
-			"3. Ucapkan 'Alexa' atau tekan tombol O untuk mendengar kode aktivasi 6-digit.\n" +
+			"2. Tunggu ~30 detik sampai LED hijau & bunyi siap; Clova langsung membacakan kode aktivasi 6-digit (suara Dewi).\n" +
+			"3. Bila terlewat, tekan tombol O untuk mendengar kode aktivasi 6-digit lagi.\n" +
 			"4. Aktivasi perangkat di https://xiaozhi.me dengan akun Anda sendiri."
 	case orchestrator.ModeUpdateKeepConfig:
 		msg = "Update Firmware BERHASIL!\n\nWi-Fi, aktivasi Xiaozhi, kunci SSH, dan pairing Bluetooth pengguna tetap utuh."
@@ -794,17 +834,14 @@ func (ui *installerUI) startLANScan() {
 			ui.postEvent(uiEvent{hasDone: true, quietDone: true})
 			return
 		}
-		var chosen string
 		var summary strings.Builder
 		summary.WriteString(fmt.Sprintf("Ditemukan %d perangkat Clova ON+ di LAN:\n\n", len(hosts)))
 		for _, h := range hosts {
 			line := fmt.Sprintf("• %s  (MAC=%s, SSH=%v) — %s", h.IP, h.MAC, h.SSHOpen, h.Note)
 			ui.postEvent(uiEvent{logLine: "[LAN] " + line})
 			summary.WriteString(line + "\n")
-			if chosen == "" || (h.SSHOpen && h.IP != "192.168.1.30") {
-				chosen = h.IP
-			}
 		}
+		chosen := landiscover.PreferredHostIP(hosts)
 		summary.WriteString("\nIP " + chosen + " otomatis diisikan. Klik 'Cek Status & Aktivasi' untuk melihat SNTP, OTA, kode aktivasi, dan log runtime.")
 		ui.postEvent(uiEvent{setLANIP: chosen, infoTitle: "Clova Ditemukan di LAN", infoBody: summary.String()})
 		ui.postEvent(uiEvent{hasDone: true, quietDone: true})
@@ -844,13 +881,11 @@ func (ui *installerUI) startLANStatusCheck() {
 			for _, h := range hosts {
 				if h.SSHOpen {
 					ip = h.IP
-					if h.IP != "192.168.1.30" {
-						break
-					}
+					break
 				}
 			}
 			if ip == "" {
-				ui.postEvent(uiEvent{hasDone: true, doneErr: fmt.Errorf("tidak ditemukan Clova dengan SSH aktif di LAN; isi IP Clova secara manual atau periksa koneksi Wi-Fi Clova")})
+				ui.postEvent(uiEvent{hasDone: true, doneErr: fmt.Errorf("Clova ditemukan di LAN tetapi port SSH (22) tertutup, jadi kode aktivasi belum bisa dibaca.\n\nSolusi:\n1. Jalankan 'Update Firmware' dengan opsi 'Aktifkan SSH Maintenance' dicentang, atau\n2. Isi 'IP Clova' manual lalu klik 'Cek Status & Aktivasi' bila SSH sudah aktif.\n\nCatatan: Anda tetap bisa membaca kode aktivasi langsung dari speaker setelah Clova menyala.")})
 				return
 			}
 			ui.postEvent(uiEvent{setLANIP: ip})
@@ -858,7 +893,7 @@ func (ui *installerUI) startLANStatusCheck() {
 
 		st, err := landiscover.InspectClovaOverSSH(ip, keyPath)
 		if err != nil {
-			ui.postEvent(uiEvent{hasDone: true, doneErr: err})
+			ui.postEvent(uiEvent{hasDone: true, doneErr: fmt.Errorf("%w\n\nPeriksa: (1) file SSH private key benar (id_ed25519, bukan .pub, tanpa passphrase), (2) SSH Maintenance aktif di Clova, (3) Clova dan PC berada di jaringan 2.4 GHz yang sama", err)})
 			return
 		}
 
@@ -872,11 +907,13 @@ func (ui *installerUI) startLANStatusCheck() {
 		if st.LiveOTACheck != "" {
 			ui.postEvent(uiEvent{logLine: fmt.Sprintf("[STATUS] Cek OTA Live  : %s", st.LiveOTACheck)})
 		}
+		ui.postEvent(uiEvent{setActStat: st.ActivationStatusText()})
 		if st.Activation.Code != "" {
+			ui.postEvent(uiEvent{setActCode: st.Activation.Code})
 			ui.postEvent(uiEvent{logLine: fmt.Sprintf("[AKTIVASI] >>> KODE AKTIVASI XIAOZHI (6-DIGIT): %s <<<", st.Activation.Code)})
-			ui.postEvent(uiEvent{logLine: "[AKTIVASI] Buka https://xiaozhi.me -> Add Device -> masukkan kode tersebut."})
+			ui.postEvent(uiEvent{logLine: "[AKTIVASI] Klik 'Salin Kode', lalu 'Buka xiaozhi.me' -> Add Device -> tempel kode tersebut."})
 		} else {
-			ui.postEvent(uiEvent{logLine: "[AKTIVASI] Tidak ada kode aktivasi tertunda (sudah teraktivasi atau OTA belum selesai)."})
+			ui.postEvent(uiEvent{logLine: "[AKTIVASI] Tidak ada kode aktivasi tertunda (" + st.ActivationStatusText() + ")."})
 		}
 		ui.postEvent(uiEvent{logLine: "[STATUS] Proses Aktif:\r\n" + st.Processes})
 		ui.postEvent(uiEvent{logLine: "[STATUS] Log Runtime (/tmp/xiaozhi-live.log):\r\n" + st.RuntimeLogTail})
@@ -891,11 +928,14 @@ func (ui *installerUI) startLANStatusCheck() {
 			body.WriteString(fmt.Sprintf("Cek OTA Live  : %s\n", st.LiveOTACheck))
 		}
 		body.WriteString(fmt.Sprintf("Device-Id     : %s\n", st.Activation.DeviceID))
-		body.WriteString(fmt.Sprintf("Client-Id     : %s\n\n", st.Activation.ClientID))
+		body.WriteString(fmt.Sprintf("Client-Id     : %s\n", st.Activation.ClientID))
+		body.WriteString(fmt.Sprintf("Status        : %s\n\n", st.ActivationStatusText()))
 		if st.Activation.Code != "" {
-			body.WriteString(fmt.Sprintf("KODE AKTIVASI XIAOZHI:  %s\n\nBuka https://xiaozhi.me -> Add Device -> masukkan kode %s (tidak perlu menunggu suara speaker).", st.Activation.Code, st.Activation.Code))
+			body.WriteString(fmt.Sprintf("KODE AKTIVASI XIAOZHI:  %s\n\nGunakan tombol 'Salin Kode' lalu 'Buka xiaozhi.me' -> Add Device -> tempel kode %s.\nAnda juga bisa mendengar kode ini dari speaker Clova (dibacakan otomatis saat menyala, dan bisa diulang dengan menekan tombol O).", st.Activation.Code, st.Activation.Code))
+		} else if st.Activated {
+			body.WriteString("Clova sudah teraktivasi. Tidak ada tindakan yang diperlukan.")
 		} else {
-			body.WriteString("Kode aktivasi belum tersedia di /tmp/xiaozhi-activation.json.\nLihat log runtime di bagian bawah jendela untuk detail diagnosis.")
+			body.WriteString("Kode aktivasi belum bisa dipastikan.\n\nCoba lagi dalam beberapa detik (OTA mungkin belum selesai), atau periksa log runtime di bagian bawah jendela.")
 		}
 		ui.postEvent(uiEvent{infoTitle: "Status & Aktivasi Clova (" + st.IP + ")", infoBody: body.String()})
 		ui.postEvent(uiEvent{hasDone: true, quietDone: true})
@@ -959,6 +999,47 @@ func (ui *installerUI) pickPubKeyFile() string {
 		return ""
 	}
 	return syscall.UTF16ToString(fileBuf[:])
+}
+
+// copyToClipboard puts text on the Windows clipboard as CF_UNICODETEXT so the
+// user can paste the activation code into xiaozhi.me.
+func copyToClipboard(hwnd uintptr, text string) error {
+	utf16, err := windows.UTF16FromString(text)
+	if err != nil {
+		return err
+	}
+	hMem, _, allocErr := procGlobalAlloc.Call(gmemMoveable, uintptr(len(utf16)*2))
+	if hMem == 0 {
+		return fmt.Errorf("GlobalAlloc gagal: %w", allocErr)
+	}
+	ptr, _, lockErr := procGlobalLock.Call(hMem)
+	if ptr == 0 {
+		return fmt.Errorf("GlobalLock gagal: %w", lockErr)
+	}
+	procRtlMoveMemory.Call(ptr, uintptr(unsafe.Pointer(&utf16[0])), uintptr(len(utf16)*2))
+	procGlobalUnlock.Call(hMem)
+
+	if r, _, openErr := procOpenClipboard.Call(hwnd); r == 0 {
+		return fmt.Errorf("OpenClipboard gagal: %w", openErr)
+	}
+	defer procCloseClipboard.Call()
+	procEmptyClipboard.Call()
+	if r, _, setErr := procSetClipboardData.Call(cfUnicodeText, hMem); r == 0 {
+		return fmt.Errorf("SetClipboardData gagal: %w", setErr)
+	}
+	return nil
+}
+
+// openURL opens a URL in the user's default browser.
+func openURL(url string) error {
+	r, _, callErr := procShellExecuteW.Call(0,
+		uintptr(unsafe.Pointer(u16("open"))),
+		uintptr(unsafe.Pointer(u16(url))),
+		0, 0, swShowNormal)
+	if r <= 32 {
+		return fmt.Errorf("ShellExecuteW gagal (kode %d): %w", r, callErr)
+	}
+	return nil
 }
 
 func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
@@ -1027,6 +1108,23 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			}
 		case idBtnLANCheck:
 			ui.startLANStatusCheck()
+		case idBtnCopyCode:
+			code := strings.TrimSpace(getText(ui.edtActCode))
+			if code == "" {
+				procMessageBoxW.Call(hwnd,
+					uintptr(unsafe.Pointer(u16("Belum ada kode aktivasi. Klik 'Cek Status & Aktivasi' dulu."))),
+					uintptr(unsafe.Pointer(u16("Salin Kode"))), mbOK|mbIconWarn)
+				break
+			}
+			if err := copyToClipboard(hwnd, code); err != nil {
+				ui.appendLogLocal("ERROR: gagal menyalin kode ke clipboard: " + err.Error())
+				break
+			}
+			ui.appendLogLocal("[AKTIVASI] Kode " + code + " disalin ke clipboard.")
+		case idBtnOpenSite:
+			if err := openURL(xiaozhiSiteURL); err != nil {
+				ui.appendLogLocal("ERROR: gagal membuka " + xiaozhiSiteURL + ": " + err.Error())
+			}
 		case idBtnStart:
 			ui.startJob(ui.selectedMode())
 		}

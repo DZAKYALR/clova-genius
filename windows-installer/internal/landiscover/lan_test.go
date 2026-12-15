@@ -74,3 +74,37 @@ client_id=11111111-2222-4333-8444-555555555555
 		t.Fatalf("unexpected LED color: %q", st.LEDColor)
 	}
 }
+
+func TestPreferredHostIPPrefersSSHOpenAndNeverHardcodesAnAddress(t *testing.T) {
+	// SSH closed on the first host: the picker must skip it and take the reachable one.
+	hosts := []DiscoveredHost{
+		{IP: "192.168.1.30", SSHOpen: false},
+		{IP: "192.168.1.77", SSHOpen: true},
+	}
+	if got := PreferredHostIP(hosts); got != "192.168.1.77" {
+		t.Fatalf("expected the SSH-open host 192.168.1.77, got %q", got)
+	}
+	// No host has SSH open: fall back to the first one found.
+	if got := PreferredHostIP([]DiscoveredHost{{IP: "10.0.0.5"}}); got != "10.0.0.5" {
+		t.Fatalf("expected fallback to first host, got %q", got)
+	}
+	if got := PreferredHostIP(nil); got != "" {
+		t.Fatalf("expected empty pick for no hosts, got %q", got)
+	}
+}
+
+func TestActivationStatusTextTellsTheUserWhatToDo(t *testing.T) {
+	cases := []struct {
+		st   RuntimeStatus
+		want string
+	}{
+		{RuntimeStatus{Activated: true, ActivationKnown: true}, "SUDAH teraktivasi"},
+		{RuntimeStatus{ActivationKnown: true}, "BELUM teraktivasi"},
+		{RuntimeStatus{}, "belum bisa dipastikan"},
+	}
+	for _, c := range cases {
+		if got := c.st.ActivationStatusText(); !strings.Contains(got, c.want) {
+			t.Errorf("ActivationStatusText() = %q, want it to contain %q", got, c.want)
+		}
+	}
+}

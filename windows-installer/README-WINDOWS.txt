@@ -1,5 +1,5 @@
 ========================================================================
-  Clova Xiaozhi Edition v1.2 — Windows 10/11 64-bit Portable Installer
+  Clova Xiaozhi Edition v1.2.1 — Windows 10/11 64-bit Portable Installer
 ========================================================================
 
 Persyaratan:
@@ -7,10 +7,16 @@ Persyaratan:
 - Kabel USB-A ke micro-USB/USB-C (JANGAN pakai kabel USB C-to-C langsung).
 - LINE Clova ON+ (NL-S300KRL / Amlogic A113X).
 
-Perubahan v1.2
-- LED ungu lebih peka pada pertanyaan lanjutan. Ucapkan pertanyaan dengan suara normal.
-- Satu konfirmasi saat mengaktifkan atau mematikan Bluetooth lewat suara.
-- Lihat RELEASE-NOTES-v1.2.md untuk hasil pengujian dan batasannya.
+Perubahan v1.2.1
+- Clova langsung membacakan kode aktivasi 6-digit dengan suara Dewi setelah
+  chime startup. Kode bisa diulang dengan menekan tombol O, tanpa reboot.
+- Installer menampilkan kode aktivasi itu di layar PC (bagian 4), lengkap dengan
+  tombol "Salin Kode" dan pintasan "Buka xiaozhi.me".
+- Installer berjalan penuh tanpa ssh.exe/scp.exe/plink: SSH native di dalam .exe.
+- Status USB kini menjelaskan kondisinya dalam bahasa manusia (belum terdeteksi,
+  Boot Mode terdeteksi, driver belum sesuai, komunikasi gagal) beserta langkah
+  perbaikannya, termasuk saat menunggu U-Boot habis waktu.
+- Lihat RELEASE-NOTES-v1.2.1.md untuk hasil pengujian dan batasannya.
 - Jalankan Test RAM Boot Only dan Backup Only sebelum melakukan penulisan.
   Simpan backup terverifikasi dari speaker yang sama di lokasi terpisah.
 
@@ -32,7 +38,7 @@ Perbaikan keamanan di paket ini:
 
 
 Langkah Fresh Install untuk perangkat baru:
-1. Ekstrak seluruh folder ini ke lokal PC (misal C:\Clova-Xiaozhi-v1.2\).
+1. Ekstrak seluruh folder ini ke lokal PC (misal C:\Clova-Xiaozhi-v1.2.1\).
    Biarkan ClovaXiaozhiInstaller.exe berdampingan dengan folder firmware/ dan drivers/.
 2. Jalankan ClovaXiaozhiInstaller.exe (klik Yes pada prompt UAC Administrator).
 3. Masuk Mode U-Boot pada Clova ON+:
@@ -65,7 +71,7 @@ Langkah Fresh Install untuk perangkat baru:
      yang memuat nomor seri unit), bukan dump mtd0. Dump mtd0 memuat area environment
      U-Boot yang kadang terbaca 0xFF, sehingga dua backup dari satu perangkat yang
      sama bisa mencatat hash mtd0 berbeda; dengan mtd2 backup itu tetap sah.
-6. Pilih Mode Operasi: "Fresh Install Clova Xiaozhi Edition v1.2".
+6. Pilih Mode Operasi: "Fresh Install Clova Xiaozhi Edition v1.2.1".
 7. Isi Wi-Fi SSID (2.4 GHz) & Password Wi-Fi Anda.
    - Biarkan OTA URL default (https://api.tenclass.net/xiaozhi/ota/) untuk akun xiaozhi.me.
    - Biarkan "Device Plane WS (Opsional)" kosong untuk mode standar Xiaozhi.
@@ -76,12 +82,15 @@ Langkah Fresh Install untuk perangkat baru:
    JANGAN cabut kabel USB selama proses penulisan!
 9. Setelah selesai:
    - Cabut USB dari PC, nyalakan Clova dengan adaptor charger USB-C 5V biasa.
-   - Tunggu ~30 detik sampai terdengar chime + sapaan Dewi & LED berwarna HIJAU.
+   - Tunggu ~30 detik sampai terdengar chime dan LED berwarna HIJAU; Clova langsung
+     membacakan kode aktivasi 6-digit dengan suara Dewi (tombol O mengulanginya kapan saja).
    - Aktivasi Xiaozhi (pilih salah satu):
-     a) Ucapkan "Alexa" atau tekan tombol O untuk mendengar kode aktivasi 6-digit, ATAU
+     a) Dengarkan kode aktivasi 6-digit dari speaker, ATAU
      b) Klik "Deteksi LAN" -> "Cek Status & Aktivasi" di bagian 4 installer ini untuk melihat
-        IP, Wi-Fi, SNTP, OTA, log runtime, dan kode aktivasi 6-digit langsung di layar PC!
-   - Buka https://xiaozhi.me -> login akun Anda -> Add Device -> masukkan kode 6-digit.
+        IP, Wi-Fi, SNTP, OTA, log runtime, dan kode aktivasi 6-digit langsung di layar PC,
+        lalu klik "Salin Kode".
+   - Buka https://xiaozhi.me -> login akun Anda -> Add Device -> masukkan kode 6-digit
+     (atau klik "Buka xiaozhi.me" di installer).
    - Atur MCP Endpoint Anda sendiri secara bebas melalui portal https://xiaozhi.me.
 
 Catatan penting:
@@ -126,7 +135,8 @@ Fitur Keamanan:
 - Portal dan installer hanya menerima kata pemicu yang modelnya benar-benar ada di
   perangkat; nama lain ditolak, bukan ditulis diam-diam.
 
-Klien v1.2 telah diuji pada satu speaker lewat pembaruan binary.
-Pemasangan dari Windows v1.2 ke NAND dan pemulihan penuh belum diuji secara fisik.
+Klien v1.2.1 dan installer v1.2.1 telah diuji otomatis (unit test + audit paket).
+Pengujian akustik pembacaan kode aktivasi dan pemasangan penuh dari Windows ke NAND
+belum diuji pada perangkat fisik.
 Untuk laporan masalah, sertakan mode dan pesan kesalahan tanpa data pribadi,
 kunci, token, konfigurasi atau isi backup.

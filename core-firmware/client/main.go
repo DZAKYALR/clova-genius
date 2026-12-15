@@ -487,7 +487,7 @@ var clovaReleasePath = "/etc/clova-release"
 
 // compiledInClovaVersion is only a fallback for a device whose release file is
 // missing or unreadable; it should track internal/edition.Version.
-const compiledInClovaVersion = "1.2.0-rc2"
+const compiledInClovaVersion = "1.2.1"
 
 func clovaVersion() string {
 	b, err := os.ReadFile(clovaReleasePath)
@@ -883,6 +883,10 @@ type ClovaApp struct {
 	genius   *GeniusPlaneClient
 	greetRaw []byte
 	byeRaw   []byte
+
+	// pendingActivationCode is the code from the latest OTA response; non-empty
+	// only while the device is still unactivated.
+	pendingActivationCode string
 
 	stateInt           atomic.Int32
 	micMuted           atomic.Bool
@@ -2108,6 +2112,13 @@ func (a *ClovaApp) runMicLoop() error {
 		if (st == StateStandby || st == StateMediaPlaying || st == StateBluetooth) && mediaEntryReady && !a.micMuted.Load() && !a.player.RecentlyPlayed(400*time.Millisecond) {
 			select {
 			case <-a.btnOCh:
+				// While the device is still unactivated, O re-speaks the code
+				// instead of opening a session, so a missed boot announcement
+				// is recoverable without rebooting.
+				if a.pendingActivationCode != "" {
+					go a.announceActivationCode(a.pendingActivationCode)
+					continue
+				}
 				go a.startSession(false, "manual_button")
 				continue
 			case w := <-a.wakeCh:
@@ -2388,6 +2399,7 @@ func main() {
 		player:                NewAudioPlayer(),
 		greetRaw:              greetRaw,
 		byeRaw:                byeRaw,
+		pendingActivationCode: ota.Activation.Code,
 		idleStandbySec:        envIntDef("IDLE_STANDBY_TIMEOUT", defaultIdleStandbySec),
 		processingWatchdogSec: envIntDef("PROC_WATCHDOG_SEC", 40),
 		wakeWaitMs:            envIntDef("WAKE_WAIT_MS", 8000),
@@ -2420,6 +2432,10 @@ func main() {
 	app.genius.Start(geniusCtx)
 
 	app.player.playOriginalStartupChime()
+	if app.pendingActivationCode != "" {
+		fmt.Printf("[OTA] Membacakan kode aktivasi %s dengan suara Dewi\n", app.pendingActivationCode)
+		app.announceActivationCode(app.pendingActivationCode)
+	}
 	app.setState(StateStandby)
 	app.startBTVolumeWorker()
 	app.startButtonListener()

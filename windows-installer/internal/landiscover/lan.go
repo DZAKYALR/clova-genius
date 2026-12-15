@@ -52,6 +52,38 @@ type RuntimeStatus struct {
 	Processes      string
 	FilesSummary   string
 	RuntimeLogTail string
+
+	// Activated and ActivationKnown come from the live OTA check. Both stay
+	// false when the check could not reach the server, so "not activated" is
+	// never claimed from a missing code alone.
+	Activated       bool
+	ActivationKnown bool
+}
+
+// ActivationStatusText is the plain-language activation state for the GUI.
+func (st *RuntimeStatus) ActivationStatusText() string {
+	switch {
+	case st.Activated:
+		return "SUDAH teraktivasi di xiaozhi.me"
+	case st.ActivationKnown:
+		return "BELUM teraktivasi"
+	default:
+		return "belum bisa dipastikan (cek OTA langsung gagal)"
+	}
+}
+
+// PreferredHostIP picks the Clova to act on without any hardcoded address: the
+// first host with SSH open, otherwise the first host found.
+func PreferredHostIP(hosts []DiscoveredHost) string {
+	for _, h := range hosts {
+		if h.SSHOpen {
+			return h.IP
+		}
+	}
+	if len(hosts) > 0 {
+		return hosts[0].IP
+	}
+	return ""
 }
 
 func isClovaMAC(mac string) bool {
@@ -339,11 +371,13 @@ tail -n 60 /tmp/xiaozhi-live.log 2>/dev/null || echo "(belum ada /tmp/xiaozhi-li
 			otaURL = "https://api.tenclass.net/xiaozhi/ota/"
 		}
 		if code, msg, oerr := QueryTenclassOTA(otaURL, st.Activation.DeviceID, st.Activation.ClientID); oerr == nil {
+			st.ActivationKnown = true
 			if code != "" {
 				st.Activation.Code = code
 				st.Activation.Message = msg
 				st.LiveOTACheck = fmt.Sprintf("Belum teraktivasi — Kode 6-digit: %s", code)
 			} else {
+				st.Activated = true
 				st.LiveOTACheck = "TERAKTIVASI di server Xiaozhi"
 			}
 		} else {

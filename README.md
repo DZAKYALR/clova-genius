@@ -1,8 +1,10 @@
-# Clova Xiaozhi Edition v1.2
+# Clova Xiaozhi Edition v1.2.1
 
 Firmware LINE Clova ON+ **NL-S300KRL** (Amlogic A113X) dengan installer portabel untuk Windows 10/11 x64. Layanan bawaan menggunakan [Xiaozhi](https://xiaozhi.me). Integrasi Genius V3 bersifat opsional.
 
 **[Unduh Windows Installer v1.2](https://github.com/bapul-droid/clova-genius/releases/download/v1.2/Clova-Xiaozhi-v1.2-Windows-x64.zip)** | [Checksum SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2/Clova-Xiaozhi-v1.2-Windows-x64.zip.sha256) | [Catatan rilis](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2) | [Changelog](CHANGELOG.md)
+
+> **v1.2.1 masih release candidate**, belum diterbitkan. Paket RC, laporan uji, dan rollback ada di [laporan uji RC](docs/RELEASE-v1.2.1-rc1.md). Unduhan stabil saat ini tetap v1.2.
 
 [Lihat foto dan spesifikasi speaker CLOVA ON+ (NL-S300KRL) di LG U+](https://www.lguplus.com/smart-home/device/IOT1000114)
 
@@ -16,6 +18,14 @@ Firmware LINE Clova ON+ **NL-S300KRL** (Amlogic A113X) dengan installer portabel
     <td align="center"><a href="docs/images/windows-installer-v1.1-startup-audio-rc-r2.jpg"><img src="docs/images/windows-installer-v1.1-startup-audio-rc-r2.jpg" alt="Tampilan Clova Xiaozhi Installer v1.1 Startup Audio RC r2 di Windows" width="180"></a></td>
   </tr>
 </table>
+
+## Perubahan v1.2.1 (release candidate)
+
+- **Kode aktivasi dibacakan otomatis** dengan suara Dewi setelah chime startup; tombol O mengulanginya tanpa reboot.
+- **Installer menampilkan kode aktivasi** dengan tombol **Salin Kode** dan **Buka xiaozhi.me** — aktivasi bisa selesai tanpa mendengar speaker.
+- **Diagnostik USB Boot Mode** dalam bahasa manusia beserta langkah perbaikannya, termasuk saat menunggu U-Boot habis waktu.
+- **SSH native** di dalam `.exe`: tidak ada `ssh.exe`, `scp.exe`, atau `plink`.
+- Perbandingan dengan proyek MNIROY: [`docs/MNIROY-UPSTREAM-AUDIT.md`](docs/MNIROY-UPSTREAM-AUDIT.md). Backlog: [`docs/BACKLOG-v1.2.1.md`](docs/BACKLOG-v1.2.1.md).
 
 ## Perubahan v1.2
 

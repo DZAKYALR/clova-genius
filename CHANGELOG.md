@@ -2,6 +2,17 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
+## [1.2.1] - 2026-12-15 (Release Candidate: User Experience & Compatibility)
+
+- **Kode aktivasi dibacakan otomatis** dengan suara Dewi setelah chime startup, dari aset PCM tertanam 48 kHz stereo; tombol O mengulanginya tanpa reboot.
+- **Installer menampilkan kode aktivasi** dengan tombol "Salin Kode" dan "Buka xiaozhi.me"; pemilihan host LAN memakai SSH-terbuka lebih dulu, tanpa IP tetap.
+- **Diagnostik USB Boot Mode** dalam bahasa manusia beserta langkah perbaikan, juga pada pesan habis waktu 120 detik. Pesan galat LAN/SSH kini menuntun.
+- **SSH native terverifikasi**: tidak ada `ssh.exe`, `scp.exe`, `plink`, `pscp`, `winscp`, atau `sshpass`, di sumber maupun di biner.
+- **Mekanisme rilis dirapikan**: satu sumber versi, audit dan packaging membaca versi dari nama paket / `edition.go`; skrip yang menulis ulang sumber diam-diam digantikan `package_release.py`.
+- **Atribusi MNIROY** ditambahkan di `LICENSES.md`; perbandingan upstream ada di [audit MNIROY](docs/MNIROY-UPSTREAM-AUDIT.md). Tidak ada kode atau aset MNIROY yang didistribusikan ulang.
+- Uji: seluruh unit test klien & installer PASS, `go vet` Windows bersih, kedua biner reprodusibel, audit paket 46 pemeriksaan PASS. Hanya 2 dari 2.137 entri rootfs berubah.
+- Belum diuji di perangkat fisik: kualitas akustik pembacaan kode dan pemasangan penuh Windows → NAND. Rincian di [laporan uji RC](docs/RELEASE-v1.2.1-rc1.md) dan [backlog](docs/BACKLOG-v1.2.1.md).
+
 ## [1.2.0] - 2026-12-14
 
 - [Windows 10/11 x64 installer, firmware, drivers and guide](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2). ZIP SHA-256 `14c903321391caf77dcd87dc0144d667fd4f06c716b6ea725113f63c025746be`.
