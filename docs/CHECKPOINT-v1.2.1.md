@@ -6,7 +6,7 @@ Tanggal: 2026-12-15.
 
 | Hal | Nilai |
 |---|---|
-| Branch kerja | `dev/v1.2.1-ux-compatibility` @ `2d2b0d2` |
+| Branch kerja | `dev/v1.2.1-ux-compatibility` @ `85359a5` |
 | Baseline | `v1.2` = `96916c8` (branch **dan** tag, tidak diubah) |
 | `main` | `dce3461` — **belum** di-merge |
 | Perangkat | Clova #1 `192.168.1.30` tidak disentuh; Clova #2 tidak disentuh; Genius V3 produksi tidak disentuh |
@@ -20,6 +20,15 @@ Tanggal: 2026-12-15.
 | `clova-xiaozhi-v2` (ARM64) | `a94e89e67ee33a4df721510459b15927c3cfa40b1ebb30f83ba24822b3b07bba` |
 | `ClovaXiaozhiInstaller.exe` | `ebf76312fcb9817113cf54d99a025a55491483ea7e28f3103166b51884635ba2` |
 | `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `fce8715a18d7e868dfb5672264e5ccc758a1e5377a9382e59bba71214693f9c8` |
+
+**Kandidat tersanitasi (jalur rilis, `/home/minji/clova-v12/rc121san/`):**
+
+| Artefak | SHA-256 |
+|---|---|
+| Tier 1 — `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `f62a1618544021fbc5418b373d2ba5674c2777622525192c6f04ad43978f8dd2` |
+| Tier 2 — `…-tier2.zip` (eksperimen, 960 berkas vendor dibuang) | `fd644a6a8545e00ff7e9104a0780ef1e18603c35b76e13b9399b26e60cb944ac` |
+
+RC1 (`fce8715a…`) kini **ditolak** gerbang rilis; ia disimpan sebagai bukti gerbang bekerja.
 
 Artefak lama tidak dihapus: `win12/` (v1.2 terbit, `14c90332…`), `dist/`, `rc2dist/`,
 `clova-xiaozhi-v2-v1.2-arm64`, dan `base.zip` tetap ada sebagai pembanding.
