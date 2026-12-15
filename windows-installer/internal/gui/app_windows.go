@@ -161,6 +161,7 @@ const (
 	idBtnBakDir   = 1022
 	idChkMandBk   = 1023
 	idBtnStart    = 1030
+	idBtnCancel   = 1031
 	idBtnLANScan  = 1040
 	idBtnLANKey   = 1041
 	idBtnLANCheck = 1042
@@ -295,6 +296,7 @@ type installerUI struct {
 	btnCopyCode  uintptr
 	btnOpenSite  uintptr
 	btnStart     uintptr
+	btnCancel    uintptr
 	lblProgress  uintptr
 	progBar      uintptr
 	edtLog       uintptr
@@ -303,6 +305,10 @@ type installerUI struct {
 	running bool
 	events  []uiEvent
 	lastUSB string
+	// ctxCancel aborts the running job. The USB capture phase waits up to 120 s
+	// for a device that may never be plugged in, so the operator needs a way out
+	// that does not mean closing the window. Cleared when the job ends.
+	ctxCancel context.CancelFunc
 }
 
 var activeUI *installerUI
@@ -499,9 +505,11 @@ func (ui *installerUI) createControls() {
 	ui.btnOpenSite = ui.addCtrl(0, "BUTTON", "Buka xiaozhi.me", bsPushButton|wsTabStop, 668, 578, 94, 24, idBtnOpenSite, ui.hFont)
 
 	// Section 5: Action + Progress
-	ui.btnStart = ui.addCtrl(0, "BUTTON", "MULAI PROSES", bsDefPushButton|wsTabStop, 16, 626, 190, 34, idBtnStart, ui.hBold)
-	ui.lblProgress = ui.addCtrl(0, "STATIC", "Siap. Disarankan jalankan 'Test RAM Boot Only' terlebih dahulu (tanpa tulis NAND).", 0, 218, 624, 560, 18, 0, ui.hFont)
-	ui.progBar = ui.addCtrl(0, "msctls_progress32", "", 0, 218, 644, 560, 18, 0, 0)
+	ui.btnStart = ui.addCtrl(0, "BUTTON", "MULAI PROSES", bsDefPushButton|wsTabStop, 16, 626, 150, 34, idBtnStart, ui.hBold)
+	ui.btnCancel = ui.addCtrl(0, "BUTTON", "BATAL", bsPushButton|wsTabStop, 172, 626, 110, 34, idBtnCancel, ui.hFont)
+	procEnableWindow.Call(ui.btnCancel, 0)
+	ui.lblProgress = ui.addCtrl(0, "STATIC", "Siap. Disarankan jalankan 'Test RAM Boot Only' terlebih dahulu (tanpa tulis NAND).", 0, 294, 624, 484, 18, 0, ui.hFont)
+	ui.progBar = ui.addCtrl(0, "msctls_progress32", "", 0, 294, 644, 484, 18, 0, 0)
 	procSendMessageW.Call(ui.progBar, pbmSetRange32, 0, 100)
 	procSendMessageW.Call(ui.progBar, pbmSetPos, 0, 0)
 
@@ -587,11 +595,21 @@ func (ui *installerUI) flushEvents() {
 			procSendMessageW.Call(ui.progBar, pbmSetPos, uintptr(ev.progPct), 0)
 			txt := fmt.Sprintf("[%s] %d%% — %s", ev.progStage, ev.progPct, ev.progDetail)
 			procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16(txt))))
+			if ev.progPct >= 65 {
+				// Past the USB/RAM-boot phase the job is backing up or writing
+				// NAND, where aborting halfway is worse than waiting it out.
+				procEnableWindow.Call(ui.btnCancel, 0)
+			}
 		}
 		if ev.hasDone {
 			ui.setRunning(false)
 			var nandErr *sshflash.NANDAuditError
 			switch {
+			case errors.Is(ev.doneErr, context.Canceled):
+				// The operator used BATAL, usually while waiting for a USB
+				// device. That is a normal outcome, not a failure to report.
+				ui.appendLogLocal("[BATAL] Dibatalkan oleh pengguna.")
+				procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16("Dibatalkan oleh pengguna — periksa log untuk tahap terakhir."))))
 			case ev.doneMode == orchestrator.ModeTestRAMBootOnly && errors.As(ev.doneErr, &nandErr):
 				// RAM Linux, RNDIS and SSH are up; only the NAND audit has a
 				// finding. Saying "gagal" here would misreport a healthy RAM
@@ -644,6 +662,9 @@ func (ui *installerUI) flushEvents() {
 func (ui *installerUI) setRunning(r bool) {
 	ui.mu.Lock()
 	ui.running = r
+	if !r {
+		ui.ctxCancel = nil
+	}
 	ui.mu.Unlock()
 	en := uintptr(1)
 	if r {
@@ -652,7 +673,15 @@ func (ui *installerUI) setRunning(r bool) {
 	procEnableWindow.Call(ui.btnStart, en)
 	procEnableWindow.Call(ui.btnTestRAM, en)
 	procEnableWindow.Call(ui.btnBackup, en)
-	procEnableWindow.Call(ui.btnDriver, en)
+	// btnDriver stays enabled: the USB capture phase tells the operator to click
+	// it when 1B8E:C003 shows up without WinUSB, so disabling it would leave the
+	// advice impossible to follow until the 120 s window expires.
+	// btnCancel is the reverse of the rest: only useful while a job runs.
+	cancelEn := uintptr(0)
+	if r {
+		cancelEn = 1
+	}
+	procEnableWindow.Call(ui.btnCancel, cancelEn)
 	procEnableWindow.Call(ui.btnLANScan, en)
 	procEnableWindow.Call(ui.btnLANCheck, en)
 	procEnableWindow.Call(ui.radTestRAM, en)
@@ -766,9 +795,15 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 	ui.appendLogLocal("========================================")
 	ui.appendLogLocal("Memulai proses " + edition.Name + "...")
 
+	ctx, cancel := context.WithCancel(context.Background())
+	ui.mu.Lock()
+	ui.ctxCancel = cancel
+	ui.mu.Unlock()
+
 	go func() {
+		defer cancel()
 		var deviceMAC string
-		err := orchestrator.Run(context.Background(), opts, orchestrator.Callbacks{
+		err := orchestrator.Run(ctx, opts, orchestrator.Callbacks{
 			Log: func(msg string) {
 				ui.postEvent(uiEvent{logLine: msg})
 			},
@@ -1141,12 +1176,10 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 
 	case wmTimer:
 		if ui != nil && wParam == timerUSB {
-			ui.mu.Lock()
-			busy := ui.running
-			ui.mu.Unlock()
-			if !busy {
-				ui.refreshUSBStatus()
-			}
+			// Keep polling during a job too: the capture phase is exactly when
+			// the operator needs to see the device appear and be claimed, and a
+			// frozen "Status USB" label reads as a hang.
+			ui.refreshUSBStatus()
 		}
 		return 0
 
@@ -1216,6 +1249,14 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			}
 		case idBtnStart:
 			ui.startJob(ui.selectedMode())
+		case idBtnCancel:
+			ui.mu.Lock()
+			cancel := ui.ctxCancel
+			ui.mu.Unlock()
+			if cancel != nil {
+				ui.appendLogLocal("[BATAL] Menghentikan proses...")
+				cancel()
+			}
 		}
 		return 0
 
