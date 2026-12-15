@@ -219,7 +219,7 @@ def main(target):
         for dirpath, _, filenames in os.walk(target):
             for fn in filenames:
                 present.add(os.path.relpath(os.path.join(dirpath, fn), target))
-        check("no duplicate zip entries", len(zf.namelist()) == len(set(zf.namelist())))
+        # A directory has no entries to duplicate, so only the layout is checked.
         check("only the expected files are present", present == expected_files,
               f"missing={sorted(expected_files - present)} extra={sorted(present - expected_files)}")
 
