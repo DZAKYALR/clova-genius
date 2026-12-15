@@ -56,6 +56,36 @@ Saat backup ia menjalankan **v1.1.0**. Clova #1 tidak disentuh.
   biner proprietary LG/Naver/LinkPlay + kunci privat vendor `stunnel.pem`**, sementara
   `LICENSES.md` menyatakan sebaliknya. Jangan publikasikan rilis sebelum diperbaiki.
 
+## Sanitasi firmware publik (2026-12-15)
+
+Atas instruksi pemilik, sanitasi diprioritaskan sebelum rilis v1.2.1. Laporan:
+[`SANITIZATION-AUDIT.md`](SANITIZATION-AUDIT.md) (dependensi runtime) dan
+[`GITHUB-RELEASES-REMEDIATION.md`](GITHUB-RELEASES-REMEDIATION.md) (rilis lama).
+
+- **Tier 1 dibuang** dari jalur rilis: `system/workdir/misc/stunnel.pem` (kunci
+  privat), `system/workdir/ble_local_keys`, `etc/dhcpcd.secret`. Ketiganya hanya
+  dibaca biner yang tidak pernah dijalankan (stunnel, bsa_server, dhcpcd —
+  gambar ini memakai `udhcpc`). Rootfs v1.2.1 berbeda dari v1.2 **hanya** pada
+  tiga berkas ini.
+- **Gerbang rilis permanen** di `audit_release_package.py`: tiga pemeriksaan
+  "vendor secret dropped", pemindaian header kunci privat pada berkas non-ELF,
+  dan patokan jumlah entri pohon vendor. Paket tersanitasi **lulus 52
+  pemeriksaan**; RC1 lama **ditolak dengan 5 kegagalan**.
+- **`build_public_rootfs.py`** ikut membuang + menolak material rahasia
+  (`--self-test` membuktikan guard menyala). Satu sumber kebijakan:
+  `VENDOR_SECRETS` di `audit_release_package.py`.
+- **`LICENSES.md` diperbaiki**: klaim salah dihapus; ditambah bagian firmware
+  vendor tak berlisensi, atribusi Mozilla CA bundle (MPL-2.0), catatan kunci bocor.
+- **Audit rilis lama**: 3 release (v1.0, v1.1.0-rc2, v1.2), 37 unduhan, semuanya
+  memuat ketiga rahasia. Rekomendasi ada di dokumen; **tidak ada aset/tag yang
+  dihapus** (menunggu persetujuan pemilik).
+- **Belum dikerjakan** (butuh uji perangkat): buang biner vendor mati Tier 2
+  (± 45 MiB) dan desain Tier 4 "ambil pohon vendor dari perangkat pengguna".
+- **Backup Clova #2 lengkap** (404 MB): `mtd1-system-backup.tar.gz` (2.144 entri)
+  dibuat dengan streaming per-direktori — tidak ada OOM. **Jalur rollback
+  diverifikasi**: restore menghasilkan digest klien `b4a6797b…` yang sama persis
+  dengan biner hidup di perangkat.
+
 ## Langkah berikutnya
 
 1. **Power cycle Clova #2** (butuh tindakan fisik pemilik) agar `dropbear` hidup kembali — ini juga langkah awal USB Boot Mode.

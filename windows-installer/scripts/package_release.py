@@ -21,7 +21,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-from audit_release_package import EXPECTED_CLIENT, EXPECTED_INSTALLER
+from audit_release_package import EXPECTED_CLIENT, EXPECTED_INSTALLER, VENDOR_SECRETS
 
 # The verified base package: hardware-tested boot chain, drivers and rootfs.
 BASE_SHA = "a28edf966ebc0bf86975dee1b72d54792f7c6c0034f39932fde55ccf21d38392"
@@ -56,10 +56,16 @@ def zip_date():
 def firmware(data, client, version):
     out = io.BytesIO()
     changed = set()
+    dropped = set()
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as src, \
             tarfile.open(fileobj=out, mode="w", format=tarfile.GNU_FORMAT) as dst:
         for member in src:
             name = member.name.removeprefix("./")
+            # Vendor secret material is dropped, never republished: the keys in
+            # every release up to v1.2 are compromised. See docs/SANITIZATION-AUDIT.md.
+            if name in VENDOR_SECRETS:
+                dropped.add(name)
+                continue
             content = src.extractfile(member) if member.isfile() else None
             if name == "usr/local/bin/clova-xiaozhi-v2":
                 content = io.BytesIO(client)
@@ -75,6 +81,8 @@ def firmware(data, client, version):
             dst.addfile(member, content)
     if len(changed) != 2:
         raise ValueError("missing client or edition in the base rootfs")
+    if dropped != set(VENDOR_SECRETS):
+        raise ValueError(f"base rootfs did not carry the expected vendor secrets: {sorted(set(VENDOR_SECRETS) - dropped)}")
     return gzip.compress(out.getvalue(), compresslevel=6, mtime=0)
 
 

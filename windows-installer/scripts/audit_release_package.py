@@ -66,6 +66,33 @@ BOOT_CHAIN = (
     "vmlinuz-6.12.32-current-meson64",
     "initrd-clova-installer.cpio.gz",
 )
+# Vendor secret material inherited from the stock Clova firmware. Each file is
+# read only by a vendor binary this project never starts — stunnel (never
+# launched), bsa_server (BLE stack, never launched) and dhcpcd (this image uses
+# udhcpc) — so a sanitized release ships without them and the device is
+# unaffected. They were published in every release up to v1.2 and are therefore
+# compromised: never reuse them, only drop them. See
+# docs/SANITIZATION-AUDIT.md.
+VENDOR_SECRETS = (
+    "system/workdir/misc/stunnel.pem",
+    "system/workdir/ble_local_keys",
+    "etc/dhcpcd.secret",
+)
+# PEM private-key headers. Only small non-ELF files are scanned: vendor
+# libraries link OpenSSL, whose PEM header constants would otherwise match
+# inside libhrsc.so and look like a leaked key.
+SECRET_MARKERS = (
+    b"-----BEGIN OPENSSH PRIVATE KEY-----",
+    b"-----BEGIN RSA PRIVATE KEY-----",
+    b"-----BEGIN EC PRIVATE KEY-----",
+    b"-----BEGIN DSA PRIVATE KEY-----",
+    b"-----BEGIN PRIVATE KEY-----",
+)
+# The release is the stock vendor image with our files swapped in. Pinning the
+# vendor tree's size catches a silent swap or edit of a vendor binary here
+# rather than on a device.
+VENDOR_TREE_PREFIX = "system/workdir/"
+EXPECTED_VENDOR_TREE_ENTRIES = 1054
 
 failures = []
 
@@ -258,6 +285,25 @@ def main(target):
 
         for name in MUST_BE_ABSENT:
             check(f"absent: {name}", name not in members)
+
+        print("[AUDIT] secret and provenance gate")
+        for name in VENDOR_SECRETS:
+            check(f"vendor secret dropped: {name}", name not in members)
+        leaks = []
+        for name, member in members.items():
+            if not member.isfile() or member.size > 256 * 1024:
+                continue
+            data = blob(name)
+            if data[:4] == b"\x7fELF":
+                continue
+            for marker in SECRET_MARKERS:
+                if marker in data:
+                    leaks.append(f"{name}: {marker.decode()}")
+        check("no private key material in any shipped text file", not leaks, str(leaks))
+        vendor = [n for n in members if n.startswith(VENDOR_TREE_PREFIX)]
+        check("carries the stock vendor firmware tree it patches",
+              len(vendor) == EXPECTED_VENDOR_TREE_ENTRIES,
+              f"{len(vendor)} entries, expected {EXPECTED_VENDOR_TREE_ENTRIES}")
 
         release = blob("etc/clova-release")
         # The client banner prints whatever CLOVA_VERSION says, so this file is

@@ -17,6 +17,15 @@ import sys
 import tarfile
 import tempfile
 
+# The vendor-secret policy lives with the release gate so a from-source build
+# and a repackage of the base cannot drift apart.
+sys.path.insert(
+    0,
+    os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                 "windows-installer", "scripts"),
+)
+from audit_release_package import VENDOR_SECRETS  # noqa: E402
+
 FORBIDDEN_PREFIXES = (
     "etc/xiaozhi/",
     "etc/xiaozhi-client-id",
@@ -98,6 +107,8 @@ def should_skip(name: str) -> bool:
     n = norm(name)
     if not n or n == ".":
         return False
+    if n in VENDOR_SECRETS:
+        return True
     for p in FORBIDDEN_PREFIXES:
         if n == p.rstrip("/") or n.startswith(p):
             return True
@@ -294,6 +305,10 @@ def self_test() -> None:
         "unlocked Bluetooth EQ preset is refused",
         alsa_raw=b"controls [ 0.0 0.0 0.0 0.0 ]",
     )
+    refuses(
+        "vendor secret material is refused",
+        extra=("system/workdir/misc/stunnel.pem", "system/workdir/ble_local_keys"),
+    )
 
     print("[SELF-TEST] wav_format_ok")
     with tempfile.TemporaryDirectory() as tmp:
@@ -393,6 +408,9 @@ def verify_output(out_path: str, extra_forbidden=(), experimental_wifi: bool = F
     missing = [e for e in required if e not in present]
     if missing:
         raise SystemExit(f"ERROR: Missing required files in output rootfs: {missing}")
+    leaked = sorted(set(VENDOR_SECRETS) & present)
+    if leaked:
+        raise SystemExit(f"ERROR: vendor secret material must not ship: {leaked}")
     if dlp_hits:
         raise SystemExit(f"ERROR: DLP verification failed: {dlp_hits}")
     print(f"[VERIFY] PASS: {len(present)} entries, all {len(required)} required components present, 0 DLP violations, locked EQ verified.")
