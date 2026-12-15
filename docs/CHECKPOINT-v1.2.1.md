@@ -6,11 +6,12 @@ Tanggal: 2026-12-15.
 
 | Hal | Nilai |
 |---|---|
-| Branch kerja | `dev/v1.2.1-ux-compatibility` @ `6a8e931` |
+| Branch kerja | `dev/v1.2.1-ux-compatibility` (HEAD di commit Tier 4) |
 | Baseline | `v1.2` = `96916c8` (branch **dan** tag, tidak diubah) |
 | `main` | `dce3461` — **belum** di-merge |
-| Perangkat | Clova #1 `192.168.1.30` tidak disentuh; Clova #2 tidak disentuh; Genius V3 produksi tidak disentuh |
-| Tindakan pada perangkat | tidak ada flash, tidak ada tulis NAND, tidak ada reboot |
+| Perangkat | Clova #1 `192.168.1.30` tidak disentuh; Clova #2 ter-flash Tier 2 (lulus, dibekukan); Genius V3 produksi tidak disentuh |
+| Tindakan pada perangkat | Tier 2 ter-flash (2026-12-15, disetujui pemilik); tidak ada tulis NAND setelahnya |
+| Tier berjalan | Tier 4 (vendor dari perangkat) **diimplementasikan, kandidat siap uji hardware** |
 | GitHub Releases | **tidak** ada publikasi v1.2.1 |
 
 ## Artefak RC (di luar repo: `/home/minji/clova-v12/rc121/`)
@@ -252,7 +253,7 @@ menghentikan BT dengan bersih), supervisor menghidupkannya lagi; LED kembali hij
 (tahan tombol BT atau ucapkan "Alexa, matikan bluetooth"). Cyan saat mode Bluetooth
 idle memang sama dengan SPEAKING di baseline — jangan dianggap regresi.
 
-## Uji Tier 2 di Clova #2 — LULUS (2026-12-15)
+## Uji Tier 2 di Clova #2 — LULUS, DIBEKUKAN (2026-12-15)
 
 Pemilik mem-flash Tier 2 lewat **Update Firmware (pertahankan konfigurasi)** dengan
 installer `bcfdfdcc…` dan melaporkan:
@@ -261,6 +262,18 @@ installer `bcfdfdcc…` dan melaporkan:
 - Popup **hilang sendiri** saat U-Boot tertangkap.
 - **Update Firmware 100%**, tanpa error.
 - "Boot terasa lebih cepat" (lihat catatan pengukuran di bawah).
+
+Pemilik kemudian menyatakan **Tier 2 PASS**: **tiga cold boot** dan seluruh
+pengujian fisik berjalan normal, memakai **Pure Xiaozhi**. Pengukuran ulang
+setelah cold boot mengonfirmasi klien tetap mulai di detik **00:00:31** dan
+tidak ada regresi fungsi.
+
+**Tier 2 DIBEKUKAN sebagai baseline stabil + citra rollback** di
+`/home/minji/clova-v12/rc121-t2-frozen/` (ZIP `011f26f1…` + `ClovaInstallerCLI.exe`
++ `SHA256SUMS.txt` + `FROZEN.md`). Artefak ini **tidak boleh dibangun ulang**:
+gerbang rilis mematok installer per-tier (`bcfdfdcc…` untuk Tier 2), jadi ZIP
+hasil build ulang akan ditolak. Itu disengaja — yang disertifikasi hardware
+adalah artefak ini.
 
 Verifikasi read-only lewat SSH (tidak ada tulis NAND, tidak ada restart):
 
@@ -401,19 +414,78 @@ Staging Windows `D:\ESP-PROJECTS\Clova-Xiaozhi-v1.2.1-RC1\` disegarkan
 (`SHA256SUMS.txt` 17 entri, `sha256sum -c` semua OK) dan `TEST-CHECKLIST.md`
 diperbarui dengan langkah uji UX baru (bagian 1) dan digest baru (bagian 8).
 
+## Tier 4 — vendor dari perangkat, diimplementasikan (2026-12-15)
+
+Tier 4 menjawab pertanyaan redistribusi yang Tier 2 hanya berhasil **mengurangi**.
+Pohon `system/workdir/**` adalah bagian rootfs milik vendor (1054 entri, ± 48 MB
+terpasang). Alih-alih dikirim di paket, pohon itu **diambil dari perangkat
+pengguna sendiri** dan dipertahankan melewati penulisan rootfs. Detail lengkap
+dan alasan penyimpangan dari rencana awal ada di
+[`DESIGN-TIER4-VENDOR-FROM-DEVICE.md`](DESIGN-TIER4-VENDOR-FROM-DEVICE.md) §11.
+
+**Bentuk paket:** rootfs penuh **minus** `system/workdir/**` (1054 entri dibuang,
+0 entri ditambahkan, 0 berkas lain berubah — dibuktikan dengan membandingkan
+daftar anggota tar), plus `firmware/vendor-from-device.json` yang menyatakan
+`{"base":"device","vendor_tree":"system/workdir","require":[…]}`. Kehadiran
+berkas itu yang memilih jalur vendor-from-device; digest-nya ikut diverifikasi
+karena ia menentukan bagaimana partisi ditulis.
+
+**Cara kerja di perangkat:** sebelum menghapus isi partisi, installer **mengganti
+nama** `/mnt/sys/system/workdir` → `/mnt/sys/.clova-vendor` (rename di dalam
+filesystem yang sama; pohon ± 48 MB tidak muat di tmpfs sesi RAM boot), lalu
+`rm -rf /mnt/sys/*` (tidak mencocokkan berkas titik, jadi pohon itu selamat),
+menulis rootfs baru, dan mengembalikannya.
+
+**Gerbang sebelum menulis:** tiga berkas yang benar-benar dibaca rantai boot
+diperiksa lebih dulu — `evn_amlogic.sh`, `misc/config`, `lib/alsa/alsa.conf`
+(di-source/di-salain oleh `/etc/init.d/S05linkplay.sh` → `evn_amlogic.sh`). Bila
+salah satu tidak ada: `VENDOR_TREE_MISSING:<path>` dan update **berhenti sebelum
+menulis NAND**. Setelah penulisan, ketiganya diperiksa ulang
+(`VENDOR_TREE_LOST:<path>`) supaya restore yang gagal senyap tertangkap sebelum
+reboot. Daftar `require` **di-hardcode di installer**, bukan dibaca dari manifest
+yang bisa diubah; gerbang rilis memastikan manifest dan daftar di installer sama.
+
+**Batas yang diketahui:** Tier 4 **hanya untuk Update Firmware**. Perangkat yang
+pohonnya sudah hilang tidak punya apa pun untuk dipertahankan, jadi Fresh Install
+ditolak untuk paket Tier 4 (dengan penjelasan) alih-alih mem-flash rootfs tanpa
+firmware vendor. Pada perangkat yang sudah di-flash Tier 2, pohon yang
+dipertahankan adalah pohon hasil prune (94 entri) — tetap boot karena ketiga
+berkas `require` ada di sana.
+
+**Bukti gerbang rilis:**
+
+| paket | tier | installer | hasil |
+|---|---|---|---|
+| `rc121t4/…-Windows-x64.zip` | 1 | `ccec44c8…` | PASSED |
+| `rc121t4/…-Windows-x64-tier4.zip` | 4 | `ccec44c8…` | PASSED |
+| `rc121t23/…-Windows-x64-tier2.zip` | 2 | `bcfdfdcc…` | PASSED |
+
+Artefak Tier 4 (di luar repo, `/home/minji/clova-v12/rc121t4/`):
+
+| Artefak | SHA-256 |
+|---|---|
+| `ClovaXiaozhiInstaller.exe` (jalur Tier 1 **dan** Tier 4) | `ccec44c8e6b4726040015d2dfeba5482541ad350e5814a02cb3284c5eeeac02b` |
+| Tier 1 — `Clova-Xiaozhi-v1.2.1-Windows-x64.zip` | `0ae652e973968344298301727ff58ddcd7b7dbc41b5a5501ed6e262f1e42df69` |
+| Tier 4 — `…-Windows-x64-tier4.zip` | `2dbb820c96da9a3f46056d3edd5bcb51eafda89ac5c459bbe0817aa16709fccd` |
+| `ClovaInstallerCLI.exe` | `93a0e84b2fd297c38778230178cfc4e2a8b8d0cb81308f352ce3a1f7f0c1b632` |
+
+Pemeriksaan silang Tier 4 vs Tier 1 yang sudah lulus hardware: rantai boot
+**byte-identik** (`2aaa1af5…` dtb, `7f1447e6…` vmlinuz, `d67b9978…` initrd),
+berkas proyek utuh (klien, model, prompt suara, `clova-release`, `S99xiaozhi`),
+ketiga rahasia vendor tetap absen, dan `.exe` identik di kedua paket.
+
 ## Langkah berikutnya
 
-1. ✅ **Tier 2 ter-flash dan lulus verifikasi read-only** (2026-12-15) — identitas,
+1. ✅ **Tier 2 ter-flash, tiga cold boot, dan lulus** (2026-12-15) — identitas,
    aktivasi, Wi-Fi, konfigurasi, dan fungsi semua utuh; lihat bagian "Uji Tier 2
-   di Clova #2". Penyimpanan 85% → 48%, RAM bebas 9 MB → 31 MB.
-2. **Tiga cold boot** untuk mengukur ulang `loadavg` pada uptime yang setara
-   (baseline Tier 1 diambil pada uptime 36 menit, Tier 2 pada 2,75 menit) dan
-   memastikan tidak ada regresi setelah beberapa siklus daya. Catat detik mulai
-   klien dari `/tmp/xiaozhi-live.log` tiap boot; jalankan
-   `scripts/device_metrics.sh tier2 192.168.1.31 12 10` setelah boot terakhir.
-   Tier 1 tetap fallback di `tier1-hardware-tested\` (`e3b76a4d…`).
+   di Clova #2". Penyimpanan 85% → 48%, RAM bebas 9 MB → 31 MB. Dibekukan sebagai
+   baseline stabil + citra rollback di `/home/minji/clova-v12/rc121-t2-frozen/`.
+2. **Uji hardware Tier 4 di Clova #2** (butuh USB + UAC di desktop pemilik):
+   Update Firmware dengan paket Tier 4, lalu verifikasi read-only bahwa
+   `/system/workdir` kembali utuh, klien mulai seperti biasa, dan tidak ada
+   regresi fungsi. Rollback: paket beku Tier 2 di atas.
 3. Tutup temuan G–K di [`BACKLOG-v1.2.1.md`](BACKLOG-v1.2.1.md) sebelum publikasi apa pun.
-4. Putuskan desain Tier 4 (pohon vendor dari perangkat pengguna) dan nasib 3 GitHub Release lama yang memuat kunci vendor — **belum ada penghapusan**.
+4. Putuskan nasib 3 GitHub Release lama yang memuat kunci vendor — **belum ada penghapusan**.
 5. Bila lulus dan disetujui pemilik: terbitkan GitHub Release v1.2.1, lalu sinkronkan `main` dengan menyimpan dokumen yang relevan.
 
 ## Aturan yang masih berlaku

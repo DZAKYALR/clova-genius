@@ -1,6 +1,8 @@
 # Desain Tier 4 — Installer Mengambil Komponen Vendor dari Perangkat Pengguna
 
-Status: **desain, belum diimplementasikan.** Butuh perubahan installer + uji hardware.
+Status: **diimplementasikan 2026-12-15; kandidat siap uji hardware.** Lihat
+§11 untuk bentuk yang benar-benar dibangun dan mengapa ia menyimpang dari
+rencana awal di §3–§4.
 Tanggal: 2026-12-15.
 
 ---
@@ -166,3 +168,75 @@ arsip itu sebagai basis, lalu lanjut ke langkah 3.
   hardware dan tidak berasal dari vendor yang sama.
 - Jalur tulis NAND, backup, dan verifikasi tetap seperti sekarang.
 - Overlay memuat berkas yang sama seperti yang sekarang kita timpa.
+
+---
+
+## 11. Yang benar-benar dibangun (2026-12-15)
+
+Rencana di §3–§4 mengasumsikan installer bisa membaca **seluruh** rootfs
+perangkat ke PC:
+
+```
+ssh 'tar -czf - -C /mnt/sys .'   # §2
+```
+
+**Asumsi itu tidak berlaku.** Backup Clova #2 pada 2026-12-15 membuktikan
+perangkat kehabisan memori saat membuat tar seluruh rootfs; backup akhirnya
+dibaca satu direktori tingkat atas per satu. Jadi langkah 2 pada §4 seperti
+tertulis **tidak bisa dijalankan**, dan penggabungan di PC (§4 langkah 3) tidak
+punya basis untuk digabungkan.
+
+Karena itu penggabungan dilakukan **di perangkat**, dan justru lebih kecil:
+
+| | Rencana §3–§4 | Yang dibangun |
+|---|---|---|
+| Bentuk paket | overlay + manifest | rootfs penuh **minus** `system/workdir/**` |
+| Basis | dibaca ke PC (76 MB) | tidak dibaca; tetap di NAND |
+| Penggabungan | di PC | tidak ada — cukup jangan menyentuh pohon vendor |
+| `delete` | daftar di manifest | otomatis: `rm -rf /mnt/sys/*` memang menghapusnya |
+| `require` | daftar di manifest | daftar di installer + manifest, keduanya dipatok gerbang |
+| RAM | butuh menampung basis | tidak ada penyalinan |
+
+Mekanismenya: sebelum menghapus isi partisi, installer **mengganti nama**
+`/mnt/sys/system/workdir` menjadi `/mnt/sys/.clova-vendor` (rename di dalam
+filesystem yang sama — nol penyalinan; pohon vendor ± 48 MB tidak muat di tmpfs
+sesi RAM boot), lalu menghapus isi partisi, menulis rootfs baru, dan
+mengembalikannya. Karena `rm -rf /mnt/sys/*` tidak mencocokkan berkas titik,
+pohon itu selamat dari penghapusan.
+
+**Gerbang `require`.** Sebelum apa pun dihapus, installer memeriksa berkas yang
+benar-benar dibaca rantai boot:
+
+```
+system/workdir/evn_amlogic.sh     # di-source oleh /etc/init.d/S05linkplay.sh
+system/workdir/misc/config        # evn_amlogic.sh menyalinnya ke /tmp
+system/workdir/lib/alsa/alsa.conf # evn_amlogic.sh menyalin lib/alsa ke /tmp
+```
+
+Bila salah satu tidak ada, update **berhenti sebelum menulis NAND** dengan
+`VENDOR_TREE_MISSING:<path>`. Setelah rootfs ditulis, ketiganya diperiksa ulang
+(`VENDOR_TREE_LOST:<path>`) supaya restore yang gagal senyap tertangkap sebelum
+reboot, bukan saat boot berikutnya.
+
+Daftar itu di-hardcode di installer, **bukan** dibaca dari manifest: manifest
+yang bisa diubah tidak boleh bisa melemahkan gerbang yang menentukan bagaimana
+partisi ditulis. Gerbang rilis memastikan manifest dan daftar di installer
+sama, jadi keduanya tidak bisa menyimpang diam-diam.
+
+**Batas yang diketahui:**
+
+- **Tier 4 hanya untuk update.** Perangkat yang pohonnya sudah hilang tidak punya
+  apa pun untuk dipertahankan, jadi installer **menolak Fresh Install** untuk
+  paket Tier 4 (dan menjelaskan alasannya) alih-alih mem-flash rootfs tanpa
+  firmware vendor sama sekali.
+- **Yang dipertahankan adalah pohon milik perangkat itu.** Pada perangkat stok
+  atau yang pernah di-flash Tier 1, itu pohon penuh (1054 entri). Pada perangkat
+  yang sudah di-flash Tier 2, itu pohon hasil prune (94 entri) — tetap boot karena
+  ketiga berkas `require` ada di sana.
+- `misc/web` (DocumentRoot boa) tidak ikut di `require` karena `boa &` **dikomentari**
+  di `S05linkplay.sh`: boa tidak pernah dijalankan, jadi direktori itu tidak dipakai.
+
+**Berkas yang ditambahkan paket:** `firmware/vendor-from-device.json` —
+`{"base":"device","vendor_tree":"system/workdir","require":[...]}`. Kehadirannya
+memilih jalur vendor-from-device; digest-nya diperiksa bersama rootfs, karena
+berkas yang memilih jalur tulis tidak boleh lolos verifikasi.
