@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://bapul-droid.github.io/clova-genius/sitemap.xml
