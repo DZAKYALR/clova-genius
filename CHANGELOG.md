@@ -1,11 +1,13 @@
 # Changelog
-## Universal RC2 (offline) - 16 Desember 2026 - internal
+## Universal RC2 - 16 Desember 2026 - pre-release
 
 - Mode baru **Configure SSH Access**: daftarkan, ganti atau cabut satu public key Ed25519 lewat USB RAM tanpa reflash. Hanya `authorized_keys` dan flag `enable_ssh` yang ditulis; Wi-Fi, aktivasi Xiaozhi dan berkas lain tidak diubah.
 - Tanpa password root dan tanpa kunci privat di installer. Unit pabrik yang belum memakai sistem Xiaozhi ditolak, jalur tulis dijaga terhadap symlink, dan kegagalan di tengah proses mengembalikan keadaan sebelumnya.
 - Dialog sukses menampilkan sidik jari host key perangkat (SHA256) untuk dicocokkan saat koneksi pertama. Tidak ada reboot otomatis pada mode ini.
 - Kunci yang sudah terdaftar tetap bertahan setelah Update Firmware, diuji offline lewat simulasi sistem berkas.
-- Dokumen baru: `docs/SSH-GUIDE-ID.md` dan `docs/TUTORIAL-FACEBOOK-ID.md`. Keduanya kandidat internal dan belum boleh dipublikasikan.
+- Dokumen baru: `docs/SSH-GUIDE-ID.md` dan `docs/TUTORIAL-FACEBOOK-ID.md`.
+- **Hasil pengujian fisik:** Configure SSH Access, autentikasi SSH (koneksi key-only dan verifikasi sidik jari host key), monitoring realtime serta percakapan Xiaozhi lulus.
+- **Belum diuji ulang secara fisik pada RC2:** Fresh Install dan Update Firmware. Keduanya memakai baseline pengujian sebelumnya dan lulus uji offline. Perlakukan keduanya sebagai belum terverifikasi untuk paket ini.
 
 ## Universal RC1 - 16 Desember 2026 - internal
 

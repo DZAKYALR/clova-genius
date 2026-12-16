@@ -1,5 +1,7 @@
 # SSH Clova ON+ dari Windows, Linux dan Termux
 
+Mode **Configure SSH Access** lewat USB, autentikasi key-only dan verifikasi sidik jari host key sudah lulus pengujian fisik pada unit Clova ON+. Fresh Install dan Update Firmware Universal RC2 belum diuji ulang secara fisik.
+
 SSH maintenance bersifat opsional dan mati saat Fresh Install dengan pengaturan standar. Aktivasi suara Dewi tidak memerlukan SSH. Panduan ini untuk akses LAN setelah boot normal. Sambungan USB sementara milik installer terpisah.
 
 ## 1. Buat kunci di perangkat yang akan dipakai untuk masuk

@@ -1,9 +1,9 @@
 # Panduan Akses SSH Clova ON+ — Mode USB "Configure SSH Access"
 
-> **Status: kandidat internal RC2 (offline). Belum dipublikasikan dan belum lolos uji perangkat fisik.**
-> Jangan dibagikan sebagai rilis publik dan jangan dipasang tanpa persetujuan pengujian. Dokumen ini ditulis
-> offline di WSL2; belum ada unit yang diuji dengan prosedur ini. GitHub Pre-release saat ini masih memakai
-> paket Tier 4 sebelumnya.
+> **Status: pre-release Universal RC2.** Mode ini, autentikasi key-only dan verifikasi sidik jari host key
+> sudah lulus pengujian fisik pada unit Clova ON+. **Fresh Install dan Update Firmware belum diuji ulang
+> secara fisik pada RC2** dan masih memakai baseline pengujian sebelumnya. Paket Tier 4 v1.2.1 sebelumnya
+> tetap tersedia dan tidak berubah.
 
 Panduan ini untuk mode **Configure SSH Access**: mendaftarkan, mengganti atau mencabut kunci SSH langsung
 lewat kabel USB, tanpa reflash dan tanpa mengubah Wi-Fi maupun aktivasi Xiaozhi. Untuk SSH lewat LAN
@@ -169,7 +169,10 @@ Jangan mengunggah isi log mentah: biasanya berisi SSID, alamat IP, kode aktivasi
 
 ## 8. Batas yang belum diuji
 
-- Belum ada pengujian pada perangkat fisik dalam pekerjaan ini; seluruh verifikasi bersifat offline.
+- Mode SSH lewat USB, autentikasi key-only dan verifikasi sidik jari host key sudah diuji pada perangkat fisik.
+- **Fresh Install dan Update Firmware Universal RC2 belum diuji ulang secara fisik.** Keduanya memakai
+  baseline pengujian sebelumnya dan lulus uji offline, tetapi perlakukan keduanya sebagai belum
+  terverifikasi untuk paket ini.
 - Sidik jari host key hanya bisa dicocokkan setelah Clova boot pertama kali (Dropbear membuat host key saat
   itu). Bila installer menampilkan pesan bahwa host key belum ada, cocokkan identitas lewat MAC unit.
 - Sidik jari host key bisa berubah bila sistem di-*Fresh Install* ulang dari firmware pabrik.

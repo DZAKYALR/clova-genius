@@ -1,6 +1,7 @@
-# FAQ Universal RC2 (offline)
+# FAQ Universal RC2 (pre-release)
 
-> Kandidat internal, belum publik dan belum lolos uji perangkat fisik.
+> Pre-release. Configure SSH Access, autentikasi SSH, monitoring realtime dan percakapan Xiaozhi sudah lulus
+> pengujian fisik. Fresh Install dan Update Firmware belum diuji ulang secara fisik pada RC2.
 
 **Harus memasang v1.0 dulu?**
 Tidak. Pilih Fresh Install untuk unit pabrik yang kompatibel, atau Update Firmware untuk Xiaozhi v1.1 dan v1.2. Lihat [panduan](INSTALL.md).

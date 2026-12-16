@@ -7,6 +7,7 @@ package edition
 const Version = "1.2.1"
 
 // Name is the display name used in the GUI, the logs and the backup metadata.
-// "offline" marks this as the internal candidate that has not been validated on
-// physical hardware; the public v1.2.1 Tier 4 package is a different build.
-const Name = "Clova Xiaozhi Edition v" + Version + " Universal RC2 (offline)"
+// "Pre-release" is carried in the name on purpose: the SSH modes passed physical
+// testing, but Fresh Install and Update Firmware were not retested for this
+// package and the UI must not imply otherwise.
+const Name = "Clova Xiaozhi Edition v" + Version + " Universal RC2 (pre-release)"

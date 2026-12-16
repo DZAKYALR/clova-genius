@@ -1,6 +1,6 @@
-# Panduan Universal RC2 (offline)
+# Panduan Universal RC2 (pre-release)
 
-**Untuk pengujian setelah mendapat persetujuan.** Hanya Clova ON+ NL-S300KRL Amlogic A113X. Pengujian offline belum membuktikan proses boot atau pemulihan NAND fisik. Kandidat internal, belum publik.
+**Untuk pengujian.** Hanya Clova ON+ NL-S300KRL Amlogic A113X. Configure SSH Access, autentikasi SSH, monitoring realtime dan percakapan Xiaozhi sudah lulus pengujian fisik. **Fresh Install dan Update Firmware belum diuji ulang secara fisik pada Universal RC2** dan masih memakai baseline pengujian sebelumnya. Boot dan pemulihan NAND fisik tetap harus Anda pahami sebelum menulis apa pun.
 
 ## Persiapan
 

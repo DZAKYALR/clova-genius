@@ -1,7 +1,10 @@
 # Tutorial Facebook — Akses SSH Clova ON+ lewat USB (tanpa reflash)
 
-> **Draf untuk kandidat internal RC2 (offline). JANGAN diposting.** Paket belum dipublikasikan dan belum
-> lolos uji perangkat fisik. Teks ini disiapkan offline agar bisa ditinjau dulu oleh pemilik proyek.
+> **Siap diposting.** Paket yang dirujuk: **Universal RC2 (pre-release)** —
+> `Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip` pada
+> [release v1.2.1-rc2](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-rc2).
+> Statusnya Pre-release, jadi jangan menyebutnya rilis stabil. Sebutkan juga bahwa **Fresh Install dan
+> Update Firmware belum diuji ulang secara fisik** pada paket ini.
 
 Teks di bawah ini siap disalin ke postingan Facebook (grup pengguna Clova / Xiaozhi). Gaya bahasa dibuat
 santai, langkahnya tetap lengkap, dan bagian peringatan jangan dihapus.
@@ -18,6 +21,12 @@ Mulai versi berikutnya, installer Clova Xiaozhi punya mode baru: **Configure SSH
 cuma mau menambah, mengganti, atau mencabut kunci SSH, tidak perlu Fresh Install dan tidak perlu menyentuh
 Wi-Fi maupun aktivasi Xiaozhi. Cukup lewat kabel USB, satu menit selesai.
 
+Paketnya: **Universal RC2 (pre-release)** — `Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip`, unduh di
+halaman [release v1.2.1-rc2](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-rc2) beserta
+berkas `.sha256`-nya. Statusnya masih **pre-release**, dan **Fresh Install serta Update Firmware belum diuji
+ulang secara fisik** pada paket ini — untuk dua mode itu, pakai baseline pengujian sebelumnya dan simpan
+backup unitmu.
+
 Yang penting diketahui dulu:
 
 - **Tanpa password root.** Dropbear di Clova hanya menerima kunci (key-only). Tidak ada password default
@@ -27,6 +36,7 @@ Yang penting diketahui dulu:
 - **Tidak ada reboot otomatis.** Setelah selesai, kamu sendiri yang mencabut-colok adaptor daya.
 - Unit harus **sudah memakai sistem Xiaozhi**. Unit yang masih firmware pabrik akan ditolak (jalankan
   Fresh Install dulu).
+- Mode ini, autentikasi key-only, monitoring realtime dan percakapan Xiaozhi sudah **lulus pengujian fisik**.
 
 ### 1) Bikin kunci di PC/HP kamu
 
@@ -116,12 +126,15 @@ exit
 - Jangan menyalin kunci privat ke speaker atau flashdisk "biar gampang".
 - Kalau Clova mau dijual atau dipindah tangan, **cabut dulu kunci SSH kamu**.
 
-Panduan lengkap (termasuk diagnosa dan keamanan) ada di dokumen `docs/SSH-GUIDE-ID.md` di dalam paket.
+Panduan lengkap (termasuk diagnosa dan keamanan) ada di dokumen `docs/SSH-GUIDE-ID.md` di dalam paket, dan di [GitHub](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/docs/SSH-GUIDE-ID.md).
 
 ---
 
 ## Catatan untuk peninjau (jangan ikut diposting)
 
-- Tandai jelas di postingan bahwa ini **kandidat internal RC2**, belum publik, dan belum lolos uji perangkat.
-- Hapus dulu semua bagian yang belum terverifikasi di perangkat fisik sebelum mempertimbangkan publikasi.
-- Jangan menambahkan tautan unduhan. Paket belum dipublikasikan dan tidak boleh dibagikan lewat postingan ini.
+- Paket yang dirujuk adalah **Universal RC2 pre-release** (`v1.2.1-rc2`). Jangan menyebutnya rilis stabil.
+- Hasil pengujian fisik yang boleh diklaim: Configure SSH Access, autentikasi SSH key-only, verifikasi sidik
+  jari host key, monitoring realtime, dan percakapan Xiaozhi.
+- Jangan mengklaim Fresh Install atau Update Firmware sudah diuji ulang secara fisik untuk RC2.
+- Tautan unduhan hanya ke halaman release resmi. Jangan mengunggah ulang ZIP atau membagikannya lewat
+  postingan, dan jangan pernah membagikan kunci privat, backup, kode aktivasi atau log mentah.
