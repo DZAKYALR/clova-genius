@@ -1,0 +1,3 @@
+*.syso
+windows-installer/internal/sshflash/assets/
+*.exe
