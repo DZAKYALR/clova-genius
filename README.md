@@ -1,5 +1,7 @@
 # Clova Xiaozhi Edition v1.2.1
 
+[Halaman resmi proyek & panduan unduhan](https://bapul-droid.github.io/clova-genius/)
+
 ## Universal RC2 — pre-release terbaru
 
 **Windows 10/11 x64 | Fresh Install, Update Firmware, Configure SSH Access**
