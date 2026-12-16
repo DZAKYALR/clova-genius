@@ -1,34 +1,47 @@
-# Panduan pembaruan Clova ON+ v1.2.1 Tier 4
+# Panduan Universal RC1
 
-**Hanya NL-S300KRL (Amlogic A113X) yang sudah menjalankan klien Clova Xiaozhi v1.1 atau v1.2 yang cocok.** Firmware pabrik, modifikasi lain dan instalasi kosong tidak didukung. Jangan pasang versi lama untuk memenuhi syarat. Ini prarilis dengan pengujian offline.
+**Untuk pengujian setelah mendapat persetujuan.** Hanya Clova ON+ NL-S300KRL Amlogic A113X. Pengujian offline belum membuktikan proses boot atau pemulihan NAND fisik.
 
-## 1. Periksa unduhan
+## Persiapan
 
-Gunakan Windows 10/11 x64, hak administrator, kabel data USB dan daya stabil. Sediakan setidaknya 1 GB ruang kosong di PC untuk backup. Unduh ZIP dan berkas .sha256 dari [GitHub Releases](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1). Buka PowerShell di folder unduhan.
+Gunakan PC Windows 10/11 x64, hak administrator, kabel USB data, daya stabil, folder backup lokal privat dan minimal 1 GB kosong. Hindari hub USB, sleep dan sinkronisasi folder backup ke cloud. Fresh Install memerlukan Windows PowerShell serta codec MP3 bawaan Windows. Pada edisi N, Media Feature Pack mungkin diperlukan.
+
+Simpan ZIP dan .sha256 berdampingan. Jalankan PowerShell di folder tersebut.
 
 ~~~powershell
-$zip = 'Clova-Xiaozhi-v1.2.1-Windows-x64-tier4.zip'
+$zip = 'Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC1.zip'
 $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0]
-if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum berbeda. Jangan jalankan.' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Clova121
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum berbeda. Hentikan.' }
+Expand-Archive -LiteralPath $zip -DestinationPath .\ClovaUniversalRC1
 ~~~
 
-Gunakan folder baru. Jangan campur isi paket lain. Buka folder hasil ekstraksi, lalu jalankan **ClovaXiaozhiInstaller.exe**. Pastikan versi 1.2.1 tampil.
+Buka folder hasil ekstraksi. Jalankan ClovaXiaozhiInstaller.exe dan periksa label Universal RC1.
 
-## 2. Sambungkan satu unit
+## USB dan RAM Boot
 
-1. Cabut daya Clova. Tahan Mute/Action sambil menghubungkan kabel data ke PC. Lepaskan saat U-Boot terdeteksi.
-2. Jika WinUSB belum tersedia, buka Install Driver USB. Di Zadig pilih Options > List All Devices, lalu GX-CHIP atau WorldCup Device. **Pastikan VID 1B8E dan PID C003** sebelum memilih WinUSB dan Install/Replace Driver. Jika ID berbeda, batalkan. Jangan mengganti driver RNDIS.
-3. Pilih **Test RAM Boot Only** dan mulai. Tunggu pemeriksaan WinUSB, RNDIS, SSH, model serta NAND. RAM Boot sukses belum menjamin NAND sehat. Jika ada kesalahan ECC yang belum dijelaskan atau identitas berbeda, berhenti.
-4. Tentukan folder backup lokal khusus unit ini. Jalankan **Backup Original Saja** sebelum pembaruan dan simpan hasil beserta SHA256SUMS.txt di tempat aman. Jangan unggah backup atau log mentah. Bila perlu masuk ulang ke U-Boot, ulangi langkah 1 setelah proses selesai.
+1. Sambungkan satu unit saja. Untuk masuk U-Boot dari kondisi mati, tahan Mute/Action sambil memasang USB data ke PC. Lepaskan ketika terdeteksi.
+2. Jika WinUSB diperlukan, gunakan Zadig > Options > List All Devices. Pilih GX-CHIP atau WorldCup Device hanya untuk VID 1B8E PID C003. Pilih WinUSB. Jangan mengganti driver RNDIS.
+3. Mulai dengan Test RAM Boot Only. Periksa hasil USB, RNDIS, SSH, model dan ECC secara terpisah. Berhenti bila ada ketidakcocokan atau kerusakan NAND.
+4. Tentukan Folder Backup / Restore khusus unit ini. Gunakan mode di bawah yang sesuai.
 
-## 3. Perbarui dan periksa
+## Pengguna baru dengan firmware pabrik
 
-1. Pilih **Update Firmware** dan mulai. Installer membuat checkpoint sistem dan konfigurasi serta memeriksa SHA-256. Audio startup diambil secara lokal dari klien lama. Hanya klien dan metadata versi yang diganti. Fresh Install dinonaktifkan.
-2. Jangan mencabut kabel, menutup installer atau membiarkan PC tidur selama penulisan. Tunggu laporan selesai dan reboot. Setelah selesai, gunakan adaptor normal.
-3. Pastikan speaker tersambung ke Wi-Fi. Jika aktivasi diminta, dengarkan kode Dewi, tekan O untuk mengulang, lalu masukkan di akun [Xiaozhi](https://xiaozhi.me). Unit yang sudah aktif bisa langsung digunakan.
-4. Uji wake word, percakapan lanjutan saat LED ungu, Bluetooth dan satu reboot normal. Simpan backup sampai semua pemeriksaan selesai.
+Pilih **Fresh Install**, isi SSID 2,4 GHz dan sandi. SSH opsional, baca [panduan SSH](SSH.md). Periksa pilihan sebelum memulai. Proses ini mengganti sistem lama.
+
+Installer membuat backup penuh baru dari sesi yang sama, memverifikasi 10 checksum, membandingkan identitas mtd2 dan memeriksa profil berkas asli. Driver, pustaka sistem dan chime diambil secara lokal. Tidak perlu mencari firmware lama atau memasukkan arsip orang lain.
+
+Installer merakit sistem, memeriksa ulang ECC dan identitas, lalu menyiapkan berkas di mtd1. Checksum diperiksa sebelum dan setelah pergantian direktori. Fresh Install berhenti bila ECC bermasalah, profil berbeda, codec gagal atau ruang tidak cukup. Jangan mencoba melewati pemeriksaan.
+
+## Pengguna lama
+
+Pilih **Update Firmware** untuk klien v1.1 atau v1.2 yang cocok. Installer membuat checkpoint sistem dan konfigurasi. Jalur Tier 4 memakai audio unit sendiri dan hanya mengganti klien serta metadata. Jangan pilih Fresh Install untuk mengatasi kegagalan update.
+
+## Setelah operasi
+
+Jangan cabut kabel sampai proses selesai dan reboot dilaporkan. Setelah itu gunakan adaptor biasa. Periksa Wi-Fi, aktivasi jika diminta, tombol O untuk mengulang kode, percakapan, LED ungu, Bluetooth dan boot normal. Simpan backup.
 
 ## Pemulihan
 
-Jika installer menolak basis, ruang atau checksum, hentikan proses dan lihat FAQ. Jangan paksa Fresh Install. Jika pembaruan sempat menulis lalu boot gagal, simpan checkpoint. Setelah memastikan RAM Boot dan NAND sehat, gunakan Restore Original Firmware hanya dengan folder backup sistem terverifikasi milik unit yang sama dari sebelum update. Restore menimpa sistem mtd1 beserta konfigurasi dengan isi backup. Jika identitas atau kondisi NAND meragukan, jangan lanjutkan penulisan.
+Jika gagal sebelum penggantian, simpan pesan dan backup. Jika terjadi putus daya, perangkat tidak boot atau status penggantian tidak jelas, jangan ulangi Fresh Install. Rollback otomatis saat kegagalan perintah tidak menjamin pemulihan setelah putus daya.
+
+Setelah pemeriksaan RAM Boot dan ECC serta persetujuan pemulihan, pilih **Restore Original Firmware** dan arahkan ke subfolder backup milik unit yang sama berisi SHA256SUMS.txt serta mtd1-system-backup.tar.gz. Restore mengganti isi sistem mtd1 beserta konfigurasi. Gunakan backup penuh dengan identitas mtd2 jika tersedia. Jangan menulis dump mentah, meminjam backup, atau mengirim folder backup ke pihak lain.

@@ -42,6 +42,7 @@ type LogFunc func(msg string)
 // BackupReceipt is an unforgeable backend proof that a SHA256-verified backup/checkpoint
 // exists on disk before FreshInstall or UpdateFirmware is allowed to touch NAND mtd1.
 type BackupReceipt struct {
+	owner               *Client
 	Dir                 string
 	Verified            bool
 	HasRawRO            bool
@@ -475,11 +476,17 @@ func VerifySHA256SumsSubset(dir, sumsFilename string, only []string) (map[string
 		}
 		want := strings.ToLower(fields[0])
 		fname := strings.TrimPrefix(fields[1], "*")
+		if filepath.Base(fname) != fname || strings.ContainsAny(fname, "/\\:") || fname == "." || fname == ".." || listed[fname] {
+			return nil, fmt.Errorf("nama manifest tidak valid atau duplikat")
+		}
 		listed[fname] = true
 		if len(wanted) > 0 && !wanted[fname] {
 			continue
 		}
 		fpath := filepath.Join(dir, fname)
+		if st, err := os.Lstat(fpath); err != nil || !st.Mode().IsRegular() {
+			return nil, fmt.Errorf("bukan file biasa: %s", fname)
+		}
 		if err := VerifyFileSHA256(fpath, want); err != nil {
 			return nil, err
 		}
@@ -825,6 +832,7 @@ fi
 		logFn(fmt.Sprintf("[BACKUP-FULL] VERIFIKASI LENGKAP LULUS: %d/10 file SHA256 OK + laporan audit di nand-audit.txt!", len(verifiedMap)))
 	}
 	return &BackupReceipt{
+		owner:               c,
 		Dir:                 outDir,
 		Verified:            true,
 		HasRawRO:            true,
@@ -1330,7 +1338,7 @@ func (c *Client) applyUserConfigOnMountedSys(cfg UserConfig, freshClientID bool,
 	if err != nil {
 		return err
 	}
-	if err := c.writeRemoteFile("/mnt/sys/etc/xiaozhi/config.json", append(cfgBytes, '\n'), "0644"); err != nil {
+	if err := c.writeRemoteFile("/mnt/sys/etc/xiaozhi/config.json", append(cfgBytes, '\n'), "0600"); err != nil {
 		return err
 	}
 	if logFn != nil {
@@ -1442,72 +1450,6 @@ func (c *Client) streamTarGzToMountedSys(tarGzPath string, prog ProgressFunc, st
 	}
 	if prog != nil {
 		prog(stageName, 100, "Ekstraksi selesai, menyinkronkan NAND...")
-	}
-	return nil
-}
-
-// FreshInstall flashes Clova Xiaozhi Edition cleanly onto mtd1 (ubi0_0) ONLY.
-// BACKEND ENFORCED: Strictly refuses to touch mtd1 unless backupReceipt is non-nil and
-// passes live SHA256SUMS.txt verification on disk. NEVER touches mtd0, mtd2, or mtd3.
-func (c *Client) FreshInstall(rootfsTarGz string, backupReceipt *BackupReceipt, cfg UserConfig, prog ProgressFunc, logFn LogFunc) error {
-	if err := VerifyBackupReceipt(backupReceipt, false); err != nil {
-		return err
-	}
-	if logFn != nil {
-		logFn("[GUARD] Backend mengonfirmasi backup original terverifikasi SHA256 di: " + backupReceipt.Dir)
-		logFn("[FLASH] Menyiapkan partisi mtd1 ('system' UBIFS) untuk Fresh Install...")
-	}
-	_, err := c.Run(`
-set -e
-umount /mnt/sys 2>/dev/null || true
-ubidetach -m 1 2>/dev/null || true
-ubiattach -m 1
-mkdir -p /mnt/sys
-mount -t ubifs /dev/ubi0_0 /mnt/sys
-rm -rf /mnt/sys/*
-`)
-	if err != nil {
-		return fmt.Errorf("gagal menyiapkan mtd1: %w", err)
-	}
-
-	if logFn != nil {
-		logFn("[FLASH] Menulis firmware " + edition.Name + " ke mtd1...")
-	}
-	if err := c.streamTarGzToMountedSys(rootfsTarGz, prog, "Flash Firmware"); err != nil {
-		return err
-	}
-
-	if err := c.applyUserConfigOnMountedSys(cfg, true, logFn); err != nil {
-		return err
-	}
-
-	if logFn != nil {
-		logFn("[VERIFY] Memverifikasi komponen inti pada NAND mtd1 & melakukan sync...")
-	}
-	_, err = c.Run(`
-set -e
-for f in \
-  /mnt/sys/usr/local/bin/clova-xiaozhi-v2 \
-  /mnt/sys/usr/local/bin/clova-led \
-  /mnt/sys/etc/init.d/S99xiaozhi \
-  /mnt/sys/opt/bt/lib/ladspa/clova_bt_eq.so \
-  /mnt/sys/opt/mww/model/alexa.tflite \
-  /mnt/sys/opt/mww/model/jarvis.tflite \
-  /mnt/sys/opt/xiaozhi/sounds/greet.raw; do
-  [ -s "$f" ] || { echo "MISSING: $f"; exit 1; }
-done
-mkdir -p /mnt/sys/etc/xiaozhi /mnt/sys/tmp /mnt/sys/proc /mnt/sys/sys /mnt/sys/dev /mnt/sys/run /mnt/sys/bkupgrade
-sync
-umount /mnt/sys
-ubidetach -m 1 2>/dev/null || true
-echo "FRESH_INSTALL_VERIFIED"
-(sleep 1; reboot -f) >/dev/null 2>&1 &
-`)
-	if err != nil {
-		return fmt.Errorf("verifikasi pasca-flash gagal: %w", err)
-	}
-	if logFn != nil {
-		logFn("[DONE] Fresh Install " + edition.Name + " BERHASIL! Clova sedang reboot...")
 	}
 	return nil
 }
@@ -1689,8 +1631,17 @@ func (c *Client) RestoreOriginalFirmware(backupDir string, prog ProgressFunc, lo
 	if logFn != nil {
 		logFn(fmt.Sprintf("[RESTORE] Memverifikasi SHA256SUMS.txt di folder backup: %s", backupDir))
 	}
-	if _, err := VerifySHA256SumsFile(backupDir, "SHA256SUMS.txt"); err != nil {
+	sums, err := VerifySHA256SumsFile(backupDir, "SHA256SUMS.txt")
+	if err != nil {
 		return fmt.Errorf("verifikasi integritas backup GAGAL — restore dibatalkan demi keamanan: %w", err)
+	}
+	if len(sums[system121]) != 64 {
+		return fmt.Errorf("arsip sistem tidak terverifikasi")
+	}
+	if _, ok := sums["mtd2-ecc.bin"]; ok {
+		if err := c.matchFresh(backupDir); err != nil {
+			return err
+		}
 	}
 	tarPath := filepath.Join(backupDir, "mtd1-system-backup.tar.gz")
 	if _, err := os.Stat(tarPath); err != nil {
@@ -1700,14 +1651,14 @@ func (c *Client) RestoreOriginalFirmware(backupDir string, prog ProgressFunc, lo
 	if logFn != nil {
 		logFn("[RESTORE] SHA256 backup VALID! Menyiapkan partisi mtd1 untuk restore...")
 	}
-	_, err := c.Run(`
+	_, err = c.Run(`
 set -e
 umount /mnt/sys 2>/dev/null || true
 ubidetach -m 1 2>/dev/null || true
 ubiattach -m 1
 mkdir -p /mnt/sys
 mount -t ubifs /dev/ubi0_0 /mnt/sys
-rm -rf /mnt/sys/*
+rm -rf /mnt/sys/* /mnt/sys/.cg-new /mnt/sys/.cg-old
 `)
 	if err != nil {
 		return fmt.Errorf("gagal menyiapkan mtd1 untuk restore: %w", err)

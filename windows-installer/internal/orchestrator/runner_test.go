@@ -184,3 +184,19 @@ func TestVendorFromDeviceRefusesFreshInstallOnly(t *testing.T) {
 		t.Errorf("a full-rootfs package must still allow Fresh Install: %v", err)
 	}
 }
+
+func TestUniversalInputs121(t *testing.T) {
+	dir := os.Getenv("CG_FW")
+	if dir == "" {
+		t.Skip("package not set")
+	}
+	for mode, expected := range map[OperationMode]string{ModeFreshInstall: "fresh121.gz", ModeUpdateKeepConfig: "client-v1.2.1.delta", ModeTestRAMBootOnly: "."} {
+		files, p, err := firmwareArtifacts(dir, mode)
+		if err != nil || filepath.Base(p) != expected {
+			t.Fatal(mode, p, err)
+		}
+		if _, err = sshflash.VerifySHA256SumsSubset(dir, "SHA256SUMS.txt", files); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

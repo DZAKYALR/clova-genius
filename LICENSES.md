@@ -1,6 +1,6 @@
 # Third-Party Components & Licenses
 
-Daftar atribusi proyek. Komponen audio dan Bluetooth sistem yang sudah ada di perangkat tidak dikemas ulang.
+Daftar atribusi proyek. Driver, pustaka vendor dan chime berasal dari backup perangkat. Paket menyertakan utilitas proyek dan runtime sumber terbuka.
 
 | Komponen | Peran | Lisensi | Sumber / Referensi |
 |---|---|---|---|

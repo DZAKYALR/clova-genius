@@ -464,11 +464,11 @@ func (ui *installerUI) createControls() {
 	// Section 2: Mode Operasi
 	ui.addCtrl(0, "BUTTON", " 2. Pilih Mode Operasi ", bsGroupBox, 16, 154, 762, 136, 0, ui.hFont)
 	ui.radTestRAM = ui.addCtrl(0, "BUTTON", "Test RAM Boot Only — Uji WinUSB + RNDIS + SSH + Hardware AXG (TANPA menulis NAND)", bsAutoRadioButton|wsGroup|wsTabStop, 30, 176, 735, 20, idRadTestRAM, ui.hFont)
-	ui.radFresh = ui.addCtrl(0, "BUTTON", "Fresh Install tidak tersedia - Tier 4 hanya untuk pembaruan", bsAutoRadioButton|wsTabStop, 30, 198, 735, 20, idRadFresh, ui.hFont)
+	ui.radFresh = ui.addCtrl(0, "BUTTON", "Fresh Install (firmware pabrik saja, backup lengkap otomatis + validasi unit)", bsAutoRadioButton|wsTabStop, 30, 198, 735, 20, idRadFresh, ui.hFont)
 	ui.radUpdate = ui.addCtrl(0, "BUTTON", "Update Firmware (Checkpoint Wajib Firmware && Config + Update mtd1, Pengaturan Utuh)", bsAutoRadioButton|wsTabStop, 30, 220, 735, 20, idRadUpdate, ui.hFont)
 	ui.radConfig = ui.addCtrl(0, "BUTTON", "Konfigurasi Wi-Fi, Xiaozhi && Integrasi Opsional Saja (Tanpa reflash firmware)", bsAutoRadioButton|wsTabStop, 30, 242, 735, 20, idRadConfig, ui.hFont)
 	ui.radRestore = ui.addCtrl(0, "BUTTON", "Restore Original Firmware (Kembalikan mtd1 dari folder backup terverifikasi SHA256)", bsAutoRadioButton|wsTabStop, 30, 264, 735, 20, idRadRest, ui.hFont)
-	procEnableWindow.Call(ui.radFresh, 0)
+
 	procSendMessageW.Call(ui.radTestRAM, bmSetCheck, bstChecked, 0)
 
 	// Section 3: Konfigurasi Pengguna
@@ -500,7 +500,7 @@ func (ui *installerUI) createControls() {
 	ui.addCtrl(0, "STATIC", "Hanya satu model aktif, tanpa reflash. Panggil \"Alexa\" atau \"Hey Jarvis\" sesuai pilihan.", 0, 398, 414, 365, 20, 0, ui.hFont)
 
 	// Row 5: Optional Maintenance SSH
-	ui.chkSSH = ui.addCtrl(0, "BUTTON", "Aktifkan SSH Maintenance (Key-Only)", bsAutoCheckBox|wsTabStop, 30, 442, 250, 22, idChkSSH, ui.hFont)
+	ui.chkSSH = ui.addCtrl(0, "BUTTON", "SSH Maintenance (Ed25519 .pub)", bsAutoCheckBox|wsTabStop, 30, 442, 250, 22, idChkSSH, ui.hFont)
 	ui.edtSSHKey = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 286, 440, 396, 24, 0, ui.hFont)
 	ui.btnSSHKey = ui.addCtrl(0, "BUTTON", "Pilih .pub", bsPushButton|wsTabStop, 688, 440, 75, 24, idBtnSSHKey, ui.hFont)
 	procEnableWindow.Call(ui.edtSSHKey, 0)
@@ -741,7 +741,7 @@ func (ui *installerUI) setRunning(r bool) {
 	procEnableWindow.Call(ui.btnLANScan, en)
 	procEnableWindow.Call(ui.btnLANCheck, en)
 	procEnableWindow.Call(ui.radTestRAM, en)
-	procEnableWindow.Call(ui.radFresh, 0)
+	procEnableWindow.Call(ui.radFresh, en)
 	procEnableWindow.Call(ui.radUpdate, en)
 	procEnableWindow.Call(ui.radConfig, en)
 	procEnableWindow.Call(ui.radRestore, en)
@@ -858,7 +858,10 @@ func (ui *installerUI) selectedMode() orchestrator.OperationMode {
 	if isChecked(ui.radRestore) {
 		return orchestrator.ModeRestoreBackup
 	}
-	return orchestrator.ModeFreshInstall
+	if isChecked(ui.radFresh) {
+		return orchestrator.ModeFreshInstall
+	}
+	return orchestrator.ModeTestRAMBootOnly
 }
 
 func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
@@ -1026,7 +1029,7 @@ func (ui *installerUI) showSuccessDialog(mode orchestrator.OperationMode) {
 	case orchestrator.ModeBackupOnly:
 		msg = "Verifikasi Hardware & Backup Original BERHASIL!\n\nSimpan folder backup beserta SHA256SUMS.txt di tempat yang aman."
 	case orchestrator.ModeTestRAMBootOnly:
-		msg = "Test RAM Boot Only BERHASIL 100%!\n\n• WinUSB Bulk Transfer: OK\n• USB RNDIS & SSH 192.168.77.1:22: OK\n• Hardware AXG & layout mtd0..3: TERVERIFIKASI\n• Audit O_RDONLY mtd0..3: OK (0 byte ditulis ke NAND)\n\nLanjutkan dengan backup. Fresh Install tidak tersedia."
+		msg = "Test RAM Boot Only BERHASIL 100%!\n\n• WinUSB Bulk Transfer: OK\n• USB RNDIS & SSH 192.168.77.1:22: OK\n• Hardware AXG & layout mtd0..3: TERVERIFIKASI\n• Audit O_RDONLY mtd0..3: OK (0 byte ditulis ke NAND)\n\nPilih Fresh Install untuk firmware pabrik atau Update Firmware untuk Xiaozhi."
 	}
 	procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(msg))),
 		uintptr(unsafe.Pointer(u16("Proses Selesai"))), mbOK|mbIconInfo)

@@ -183,7 +183,10 @@ func modeNeedsRootfs(mode OperationMode) bool {
 // mode-to-artifact rule is testable without USB hardware.
 func firmwareArtifacts(fwDir string, mode OperationMode) (required []string, rootfsPath string, err error) {
 	required = append(required, bootArtifacts...)
-	if _, e := os.Stat(filepath.Join(fwDir, "client-v1.2.1.delta")); mode == ModeUpdateKeepConfig && e == nil {
+	if _, e := os.Stat(filepath.Join(fwDir, "fresh121.gz")); mode == ModeFreshInstall && e == nil && vendorFromDevice(fwDir) {
+		rootfsPath = filepath.Join(fwDir, "fresh121.gz")
+		required = append(required, "fresh121.gz", "client-v1.2.1.delta")
+	} else if _, e := os.Stat(filepath.Join(fwDir, "client-v1.2.1.delta")); mode == ModeUpdateKeepConfig && e == nil {
 		rootfsPath = filepath.Join(fwDir, "client-v1.2.1.delta")
 		required = append(required, filepath.Base(rootfsPath), "clova-release")
 	} else if modeNeedsRootfs(mode) {
@@ -210,7 +213,14 @@ func firmwareArtifacts(fwDir string, mode OperationMode) (required []string, roo
 // 5. Execute requested operation (Fresh Install with mandatory backup, Update, Configure, Restore, or Backup Only)
 func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	if opts.Mode == ModeFreshInstall {
-		return fmt.Errorf("Tier 4: Fresh Install tidak tersedia")
+		if err := sshflash.ValidateFresh(opts.UserCfg); err != nil {
+			return err
+		}
+	}
+	if opts.Mode == ModeConfigureOnly {
+		if err := sshflash.ValidateKey121(opts.UserCfg); err != nil {
+			return err
+		}
 	}
 	cb.phase(PhaseCapture)
 	fwDir := filepath.Join(opts.BaseDir, "firmware")
@@ -222,16 +232,17 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 		return err
 	}
 
-	// A vendor-from-device package has nothing to write for the vendor tree: it
-	// keeps the device's own. Fresh Install wipes the partition and has no tree
-	// to keep, so the two cannot be combined — refuse here rather than flash a
-	// device that boots with no vendor firmware.
 	vendor := vendorFromDevice(fwDir)
 	if opts.Mode == ModeUpdateKeepConfig && (!vendor || filepath.Base(rootfsPath) != "client-v1.2.1.delta") {
 		return fmt.Errorf("paket Tier 4 tidak lengkap")
 	}
-	if err := vendorModeConflict(vendor, opts.Mode); err != nil {
-		return err
+	if filepath.Base(rootfsPath) != "fresh121.gz" {
+		if err := vendorModeConflict(vendor, opts.Mode); err != nil {
+			return err
+		}
+	}
+	if opts.Mode == ModeFreshInstall && (!vendor || filepath.Base(rootfsPath) != "fresh121.gz") {
+		return fmt.Errorf("Fresh Install memerlukan paket universal lengkap")
 	}
 
 	if err := ValidateJobOptions(opts); err != nil {
@@ -243,16 +254,6 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 		return fmt.Errorf("verifikasi paket firmware GAGAL: %w", err)
 	}
 	cb.log("[INIT] Integritas paket firmware (SHA256SUMS.txt) TERVERIFIKASI 100%.")
-
-	// Check if a verified original backup already exists for Fresh Install (preserve without overwriting!)
-	var existingOriginalBackup *sshflash.BackupReceipt
-	if opts.Mode == ModeFreshInstall && strings.TrimSpace(opts.BackupDir) != "" {
-		if rec, err := sshflash.FindExistingVerifiedOriginalBackup(opts.BackupDir, 1024*1024); err == nil && rec != nil {
-			existingOriginalBackup = rec
-			cb.log(fmt.Sprintf("[BACKUP] Backup original terverifikasi SHA256 (%d file) ditemukan di: %s — dipertahankan dan tidak ditimpa!",
-				len(rec.FilesSHA256), rec.Dir))
-		}
-	}
 
 	// Pre-flight disk space validation BEFORE RAM-booting Clova when new backup/checkpoint is required
 	switch opts.Mode {
@@ -266,13 +267,10 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 		cb.log("[INIT] Ruang penyimpanan folder backup lengkap mencukupi (>= 750 MiB untuk mtd0..mtd3 ECC + RAW+OOB + UBIFS).")
 	case ModeFreshInstall:
 		if strings.TrimSpace(opts.BackupDir) == "" {
-			return fmt.Errorf("folder backup wajib diisi sebelum memulai proses")
+			return fmt.Errorf("pilih folder backup")
 		}
-		if existingOriginalBackup == nil {
-			if err := sshflash.CheckDiskSpaceFunc(opts.BackupDir, sshflash.MinBackupFreeBytes); err != nil {
-				return err
-			}
-			cb.log("[INIT] Ruang penyimpanan folder backup mencukupi (>= 250 MiB).")
+		if err := sshflash.CheckDiskSpaceFunc(opts.BackupDir, sshflash.MinFullNANDBackupBytes); err != nil {
+			return err
 		}
 	case ModeUpdateKeepConfig:
 		if strings.TrimSpace(opts.BackupDir) == "" {
@@ -385,7 +383,11 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 	// is treated as historical and only warns; a new or unproven one blocks.
 	if writesNAND(opts.Mode) {
 		cb.progress("Audit NAND", 64, "Memeriksa ECC mtd1 sebelum operasi tulis...")
-		if err := cli.CheckNANDWriteHealth(cb.log, opts.BackupDir); err != nil {
+		history := []string{opts.BackupDir}
+		if opts.Mode == ModeFreshInstall {
+			history = nil
+		}
+		if err := cli.CheckNANDWriteHealth(cb.log, history...); err != nil {
 			return fmt.Errorf("operasi tulis diblokir oleh audit NAND: %w", err)
 		}
 	}
@@ -407,21 +409,11 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 		return nil
 
 	case ModeFreshInstall:
-		// BACKEND MANDATORY: Reuse an already-verified original backup if present (never overwrite!),
-		// otherwise create & verify a new SHA256 original backup before touching mtd1.
-		receipt := existingOriginalBackup
-		if receipt != nil {
-			cb.log("[BACKUP] Memakai backup original terverifikasi SHA256 yang sudah ada (tidak ditimpa): " + receipt.Dir)
-		} else {
-			var berr error
-			receipt, berr = cli.BackupOriginalFirmware(opts.BackupDir, hw, true, false, func(stage string, pct int, detail string) {
-				cb.progress(stage, 65+(pct*15)/100, detail)
-			}, cb.log)
-			if berr != nil {
-				return fmt.Errorf("Fresh Install DIBLOKIR karena backup original wajib gagal: %w", berr)
-			}
-			cb.log("[BACKUP] Backup original terverifikasi SHA256 tersimpan di: " + receipt.Dir)
+		receipt, err := cli.BackupFullNANDComplete(opts.BackupDir, hw, func(stage string, pct int, detail string) { cb.progress(stage, 65+(pct*15)/100, detail) }, cb.log)
+		if err != nil {
+			return err
 		}
+		cb.log("Backup lengkap terverifikasi: " + receipt.Dir)
 		if err := cli.FreshInstall(rootfsPath, receipt, opts.UserCfg, func(stage string, pct int, detail string) {
 			cb.progress(stage, 80+(pct*20)/100, detail)
 		}, cb.log); err != nil {

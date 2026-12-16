@@ -1,4 +1,11 @@
 # Changelog
+## Universal RC1 - 16 Desember 2026 - internal
+
+- Fresh Install langsung dari firmware asli yang kompatibel, backup penuh otomatis dan pemilihan berkas berdasarkan SHA-256.
+- Validasi identitas mtd2 dan ECC sebelum menulis. Sistem baru disiapkan terpisah dan diperiksa sebelum pergantian.
+- Update Tier 4 v1.1 dan v1.2 tetap tersedia. Tambahan panduan SSH dan validasi satu public key Ed25519.
+- Uji Windows dan WSL2 offline. Boot, Wi-Fi, audio, SSH serta recovery fisik menunggu verifikasi.
+
 
 ## v1.2.1 - 16 Desember 2026 - Prarilis Tier 4
 
