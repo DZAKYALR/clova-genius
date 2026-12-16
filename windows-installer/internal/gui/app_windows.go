@@ -161,6 +161,7 @@ const (
 	idRadConfig   = 1012
 	idRadRest     = 1013
 	idRadTestRAM  = 1014
+	idRadSSH      = 1015
 	idChkSSH      = 1020
 	idBtnSSHKey   = 1021
 	idBtnBakDir   = 1022
@@ -262,6 +263,9 @@ type uiEvent struct {
 	doneErr    error
 	doneMode   orchestrator.OperationMode
 	doneMAC    string
+	// doneFP is the device's SSH host key fingerprint, shown in the SSH Access
+	// success dialog so the operator can compare it on first connection.
+	doneFP string
 }
 
 type installerUI struct {
@@ -282,6 +286,7 @@ type installerUI struct {
 	radConfig    uintptr
 	radRestore   uintptr
 	radTestRAM   uintptr
+	radSSH       uintptr
 	edtSSID      uintptr
 	edtPass      uintptr
 	edtDevName   uintptr
@@ -377,7 +382,7 @@ func RunGUI(baseDir string) error {
 		return fmt.Errorf("RegisterClassExW (popup) gagal: %w", err)
 	}
 
-	const winW, winH = 810, 886
+	const winW, winH = 810, 908
 	scrW, _, _ := procGetSystemMetrics.Call(smCxScreen)
 	scrH, _, _ := procGetSystemMetrics.Call(smCyScreen)
 	x := int32(0)
@@ -462,91 +467,94 @@ func (ui *installerUI) createControls() {
 	ui.btnGuide = ui.addCtrl(0, "BUTTON", "Panduan Aktivasi xiaozhi.me && MCP", bsPushButton|wsTabStop, 531, 112, 232, 26, idBtnGuide, ui.hFont)
 
 	// Section 2: Mode Operasi
-	ui.addCtrl(0, "BUTTON", " 2. Pilih Mode Operasi ", bsGroupBox, 16, 154, 762, 136, 0, ui.hFont)
+	ui.addCtrl(0, "BUTTON", " 2. Pilih Mode Operasi ", bsGroupBox, 16, 154, 762, 158, 0, ui.hFont)
 	ui.radTestRAM = ui.addCtrl(0, "BUTTON", "Test RAM Boot Only — Uji WinUSB + RNDIS + SSH + Hardware AXG (TANPA menulis NAND)", bsAutoRadioButton|wsGroup|wsTabStop, 30, 176, 735, 20, idRadTestRAM, ui.hFont)
 	ui.radFresh = ui.addCtrl(0, "BUTTON", "Fresh Install (firmware pabrik saja, backup lengkap otomatis + validasi unit)", bsAutoRadioButton|wsTabStop, 30, 198, 735, 20, idRadFresh, ui.hFont)
 	ui.radUpdate = ui.addCtrl(0, "BUTTON", "Update Firmware (Checkpoint Wajib Firmware && Config + Update mtd1, Pengaturan Utuh)", bsAutoRadioButton|wsTabStop, 30, 220, 735, 20, idRadUpdate, ui.hFont)
 	ui.radConfig = ui.addCtrl(0, "BUTTON", "Konfigurasi Wi-Fi, Xiaozhi && Integrasi Opsional Saja (Tanpa reflash firmware)", bsAutoRadioButton|wsTabStop, 30, 242, 735, 20, idRadConfig, ui.hFont)
-	ui.radRestore = ui.addCtrl(0, "BUTTON", "Restore Original Firmware (Kembalikan mtd1 dari folder backup terverifikasi SHA256)", bsAutoRadioButton|wsTabStop, 30, 264, 735, 20, idRadRest, ui.hFont)
+	ui.radSSH = ui.addCtrl(0, "BUTTON", "Configure SSH Access (tambah/ganti/cabut kunci SSH via USB RAM — tanpa reflash, tanpa mengubah Wi-Fi/Xiaozhi)", bsAutoRadioButton|wsTabStop, 30, 264, 735, 20, idRadSSH, ui.hFont)
+	ui.radRestore = ui.addCtrl(0, "BUTTON", "Restore Original Firmware (Kembalikan mtd1 dari folder backup terverifikasi SHA256)", bsAutoRadioButton|wsTabStop, 30, 286, 735, 20, idRadRest, ui.hFont)
 
 	procSendMessageW.Call(ui.radTestRAM, bmSetCheck, bstChecked, 0)
 
 	// Section 3: Konfigurasi Pengguna
-	ui.addCtrl(0, "BUTTON", " 3. Konfigurasi Wi-Fi, Xiaozhi, Integrasi Opsional && Backup ", bsGroupBox, 16, 298, 762, 224, 0, ui.hFont)
+	ui.addCtrl(0, "BUTTON", " 3. Konfigurasi Wi-Fi, Xiaozhi, Integrasi Opsional && Backup ", bsGroupBox, 16, 320, 762, 224, 0, ui.hFont)
 
 	// Row 1: Wi-Fi
-	ui.addCtrl(0, "STATIC", "Wi-Fi SSID (2.4 GHz):", 0, 30, 324, 130, 20, 0, ui.hFont)
-	ui.edtSSID = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 165, 320, 210, 24, 0, ui.hFont)
-	ui.addCtrl(0, "STATIC", "Password Wi-Fi:", 0, 390, 324, 110, 20, 0, ui.hFont)
-	ui.edtPass = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|esPassword|wsTabStop, 505, 320, 258, 24, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Wi-Fi SSID (2.4 GHz):", 0, 30, 346, 130, 20, 0, ui.hFont)
+	ui.edtSSID = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 165, 342, 210, 24, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Password Wi-Fi:", 0, 390, 346, 110, 20, 0, ui.hFont)
+	ui.edtPass = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|esPassword|wsTabStop, 505, 342, 258, 24, 0, ui.hFont)
 
 	// Row 2: Device Name & OTA URL
-	ui.addCtrl(0, "STATIC", "Nama Perangkat:", 0, 30, 354, 130, 20, 0, ui.hFont)
-	ui.edtDevName = ui.addCtrl(wsExClientEdge, "EDIT", "clova-on-plus", esAutoHScroll|wsTabStop, 165, 350, 210, 24, 0, ui.hFont)
-	ui.addCtrl(0, "STATIC", "OTA URL:", 0, 390, 354, 110, 20, 0, ui.hFont)
-	ui.edtOTA = ui.addCtrl(wsExClientEdge, "EDIT", sshflash.DefaultOTAURL, esAutoHScroll|wsTabStop, 505, 350, 258, 24, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Nama Perangkat:", 0, 30, 376, 130, 20, 0, ui.hFont)
+	ui.edtDevName = ui.addCtrl(wsExClientEdge, "EDIT", "clova-on-plus", esAutoHScroll|wsTabStop, 165, 372, 210, 24, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "OTA URL:", 0, 390, 376, 110, 20, 0, ui.hFont)
+	ui.edtOTA = ui.addCtrl(wsExClientEdge, "EDIT", sshflash.DefaultOTAURL, esAutoHScroll|wsTabStop, 505, 372, 258, 24, 0, ui.hFont)
 
 	// Row 3: Optional Device Plane WS URL
-	ui.addCtrl(0, "STATIC", "Device Plane WS (Opsional):", 0, 30, 384, 175, 20, 0, ui.hFont)
-	ui.edtPlaneWS = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 210, 380, 553, 24, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Device Plane WS (Opsional):", 0, 30, 406, 175, 20, 0, ui.hFont)
+	ui.edtPlaneWS = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 210, 402, 553, 24, 0, ui.hFont)
 
 	// Row 4: Wake word selection (only one model is active at a time)
-	ui.addCtrl(0, "STATIC", "Kata Pemicu (Wake Word):", 0, 30, 414, 175, 20, 0, ui.hFont)
-	ui.cboWake = ui.addCtrl(0, "COMBOBOX", "", cbsDropDownList|wsTabStop|wsVScroll, 210, 410, 180, 200, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Kata Pemicu (Wake Word):", 0, 30, 436, 175, 20, 0, ui.hFont)
+	ui.cboWake = ui.addCtrl(0, "COMBOBOX", "", cbsDropDownList|wsTabStop|wsVScroll, 210, 432, 180, 200, 0, ui.hFont)
 	for _, option := range sshflash.WakeWordOptions {
 		procSendMessageW.Call(ui.cboWake, cbAddString, 0, uintptr(unsafe.Pointer(u16(option.Label))))
 	}
 	procSendMessageW.Call(ui.cboWake, cbSetCurSel, 0, 0)
-	ui.addCtrl(0, "STATIC", "Hanya satu model aktif, tanpa reflash. Panggil \"Alexa\" atau \"Hey Jarvis\" sesuai pilihan.", 0, 398, 414, 365, 20, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Hanya satu model aktif, tanpa reflash. Panggil \"Alexa\" atau \"Hey Jarvis\" sesuai pilihan.", 0, 398, 436, 365, 20, 0, ui.hFont)
 
-	// Row 5: Optional Maintenance SSH
-	ui.chkSSH = ui.addCtrl(0, "BUTTON", "SSH Maintenance (Ed25519 .pub)", bsAutoCheckBox|wsTabStop, 30, 442, 250, 22, idChkSSH, ui.hFont)
-	ui.edtSSHKey = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 286, 440, 396, 24, 0, ui.hFont)
-	ui.btnSSHKey = ui.addCtrl(0, "BUTTON", "Pilih .pub", bsPushButton|wsTabStop, 688, 440, 75, 24, idBtnSSHKey, ui.hFont)
+	// Row 5: Optional Maintenance SSH. The field is also the input for the
+	// dedicated "Configure SSH Access" mode; refreshSSHEnable decides when it
+	// is editable.
+	ui.chkSSH = ui.addCtrl(0, "BUTTON", "SSH Maintenance (Ed25519 .pub)", bsAutoCheckBox|wsTabStop, 30, 464, 250, 22, idChkSSH, ui.hFont)
+	ui.edtSSHKey = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 286, 462, 396, 24, 0, ui.hFont)
+	ui.btnSSHKey = ui.addCtrl(0, "BUTTON", "Pilih .pub", bsPushButton|wsTabStop, 688, 462, 75, 24, idBtnSSHKey, ui.hFont)
 	procEnableWindow.Call(ui.edtSSHKey, 0)
 	procEnableWindow.Call(ui.btnSSHKey, 0)
 
 	// Row 6: Backup / Restore Directory
 	defaultBak := filepath.Join(ui.baseDir, "backups")
-	ui.addCtrl(0, "STATIC", "Folder Backup / Restore:", 0, 30, 472, 160, 20, 0, ui.hFont)
-	ui.edtBakDir = ui.addCtrl(wsExClientEdge, "EDIT", defaultBak, esAutoHScroll|wsTabStop, 195, 468, 487, 24, 0, ui.hFont)
-	ui.btnBakDir = ui.addCtrl(0, "BUTTON", "Pilih...", bsPushButton|wsTabStop, 688, 468, 75, 24, idBtnBakDir, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Folder Backup / Restore:", 0, 30, 494, 160, 20, 0, ui.hFont)
+	ui.edtBakDir = ui.addCtrl(wsExClientEdge, "EDIT", defaultBak, esAutoHScroll|wsTabStop, 195, 490, 487, 24, 0, ui.hFont)
+	ui.btnBakDir = ui.addCtrl(0, "BUTTON", "Pilih...", bsPushButton|wsTabStop, 688, 490, 75, 24, idBtnBakDir, ui.hFont)
 
 	// Row 7: Locked Backend-Enforced Mandatory Backup / Checkpoint Indicator (cannot be unchecked!)
-	ui.chkMandBak = ui.addCtrl(0, "BUTTON", "Backup Original / Checkpoint WAJIB (Terkunci di Backend — SHA256 diverifikasi sebelum flash)", bsAutoCheckBox, 30, 496, 730, 20, idChkMandBk, ui.hFont)
+	ui.chkMandBak = ui.addCtrl(0, "BUTTON", "Backup Original / Checkpoint WAJIB (Terkunci di Backend — SHA256 diverifikasi sebelum flash)", bsAutoCheckBox, 30, 518, 730, 20, idChkMandBk, ui.hFont)
 	procSendMessageW.Call(ui.chkMandBak, bmSetCheck, bstChecked, 0)
 	procEnableWindow.Call(ui.chkMandBak, 0)
 
 	// Section 4: Deteksi LAN, Status Runtime & Kode Aktivasi Xiaozhi (Pasca Reboot)
-	ui.addCtrl(0, "BUTTON", " 4. Deteksi Clova di LAN, Diagnostik SSH && Kode Aktivasi Xiaozhi ", bsGroupBox, 16, 528, 762, 92, 0, ui.hFont)
-	ui.addCtrl(0, "STATIC", "IP Clova:", 0, 28, 552, 56, 20, 0, ui.hFont)
-	ui.edtLANIP = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 86, 548, 114, 24, 0, ui.hFont)
-	ui.btnLANScan = ui.addCtrl(0, "BUTTON", "Deteksi LAN", bsPushButton|wsTabStop, 206, 548, 86, 24, idBtnLANScan, ui.hFont)
-	ui.addCtrl(0, "STATIC", "Key SSH:", 0, 300, 552, 56, 20, 0, ui.hFont)
-	ui.edtLANKey = ui.addCtrl(wsExClientEdge, "EDIT", landiscover.DefaultSSHPrivateKeyPath(), esAutoHScroll|wsTabStop, 358, 548, 200, 24, 0, ui.hFont)
-	ui.btnLANKey = ui.addCtrl(0, "BUTTON", "Pilih", bsPushButton|wsTabStop, 562, 548, 48, 24, idBtnLANKey, ui.hFont)
-	ui.btnLANCheck = ui.addCtrl(0, "BUTTON", "Cek Status && Aktivasi", bsPushButton|wsTabStop, 616, 548, 148, 24, idBtnLANCheck, ui.hFont)
+	ui.addCtrl(0, "BUTTON", " 4. Deteksi Clova di LAN, Diagnostik SSH && Kode Aktivasi Xiaozhi ", bsGroupBox, 16, 550, 762, 92, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "IP Clova:", 0, 28, 574, 56, 20, 0, ui.hFont)
+	ui.edtLANIP = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|wsTabStop, 86, 570, 114, 24, 0, ui.hFont)
+	ui.btnLANScan = ui.addCtrl(0, "BUTTON", "Deteksi LAN", bsPushButton|wsTabStop, 206, 570, 86, 24, idBtnLANScan, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Key SSH:", 0, 300, 574, 56, 20, 0, ui.hFont)
+	ui.edtLANKey = ui.addCtrl(wsExClientEdge, "EDIT", landiscover.DefaultSSHPrivateKeyPath(), esAutoHScroll|wsTabStop, 358, 570, 200, 24, 0, ui.hFont)
+	ui.btnLANKey = ui.addCtrl(0, "BUTTON", "Pilih", bsPushButton|wsTabStop, 562, 570, 48, 24, idBtnLANKey, ui.hFont)
+	ui.btnLANCheck = ui.addCtrl(0, "BUTTON", "Cek Status && Aktivasi", bsPushButton|wsTabStop, 616, 570, 148, 24, idBtnLANCheck, ui.hFont)
 
 	// Row 2: activation code, copy and xiaozhi.me shortcut (no speaker needed)
-	ui.addCtrl(0, "STATIC", "Status Aktivasi:", 0, 28, 582, 104, 20, 0, ui.hFont)
-	ui.lblActStatus = ui.addCtrl(0, "STATIC", "belum diperiksa", 0, 134, 582, 300, 20, 0, ui.hFont)
-	ui.addCtrl(0, "STATIC", "Kode:", 0, 440, 582, 40, 20, 0, ui.hFont)
-	ui.edtActCode = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|esReadOnly, 484, 578, 86, 24, 0, ui.hFont)
-	ui.btnCopyCode = ui.addCtrl(0, "BUTTON", "Salin Kode", bsPushButton|wsTabStop, 574, 578, 90, 24, idBtnCopyCode, ui.hFont)
-	ui.btnOpenSite = ui.addCtrl(0, "BUTTON", "Buka xiaozhi.me", bsPushButton|wsTabStop, 668, 578, 94, 24, idBtnOpenSite, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Status Aktivasi:", 0, 28, 604, 104, 20, 0, ui.hFont)
+	ui.lblActStatus = ui.addCtrl(0, "STATIC", "belum diperiksa", 0, 134, 604, 300, 20, 0, ui.hFont)
+	ui.addCtrl(0, "STATIC", "Kode:", 0, 440, 604, 40, 20, 0, ui.hFont)
+	ui.edtActCode = ui.addCtrl(wsExClientEdge, "EDIT", "", esAutoHScroll|esReadOnly, 484, 600, 86, 24, 0, ui.hFont)
+	ui.btnCopyCode = ui.addCtrl(0, "BUTTON", "Salin Kode", bsPushButton|wsTabStop, 574, 600, 90, 24, idBtnCopyCode, ui.hFont)
+	ui.btnOpenSite = ui.addCtrl(0, "BUTTON", "Buka xiaozhi.me", bsPushButton|wsTabStop, 668, 600, 94, 24, idBtnOpenSite, ui.hFont)
 
 	// Section 5: Action + Progress
-	ui.btnStart = ui.addCtrl(0, "BUTTON", "MULAI PROSES", bsDefPushButton|wsTabStop, 16, 626, 150, 34, idBtnStart, ui.hBold)
-	ui.btnCancel = ui.addCtrl(0, "BUTTON", "BATAL", bsPushButton|wsTabStop, 172, 626, 110, 34, idBtnCancel, ui.hFont)
+	ui.btnStart = ui.addCtrl(0, "BUTTON", "MULAI PROSES", bsDefPushButton|wsTabStop, 16, 648, 150, 34, idBtnStart, ui.hBold)
+	ui.btnCancel = ui.addCtrl(0, "BUTTON", "BATAL", bsPushButton|wsTabStop, 172, 648, 110, 34, idBtnCancel, ui.hFont)
 	procEnableWindow.Call(ui.btnCancel, 0)
-	ui.lblProgress = ui.addCtrl(0, "STATIC", "Siap. Disarankan jalankan 'Test RAM Boot Only' terlebih dahulu (tanpa tulis NAND).", 0, 294, 624, 484, 18, 0, ui.hFont)
-	ui.progBar = ui.addCtrl(0, "msctls_progress32", "", 0, 294, 644, 484, 18, 0, 0)
+	ui.lblProgress = ui.addCtrl(0, "STATIC", "Siap. Disarankan jalankan 'Test RAM Boot Only' terlebih dahulu (tanpa tulis NAND).", 0, 294, 646, 484, 18, 0, ui.hFont)
+	ui.progBar = ui.addCtrl(0, "msctls_progress32", "", 0, 294, 666, 484, 18, 0, 0)
 	procSendMessageW.Call(ui.progBar, pbmSetRange32, 0, 100)
 	procSendMessageW.Call(ui.progBar, pbmSetPos, 0, 0)
 
 	// Section 6: Live Log
-	ui.addCtrl(0, "STATIC", "Log Instalasi && Diagnostik Real-Time:", 0, 16, 672, 280, 18, 0, ui.hFont)
-	ui.edtLog = ui.addCtrl(wsExClientEdge, "EDIT", "", esMultiline|esAutoVScroll|esReadOnly|wsVScroll|wsBorder, 16, 692, 762, 170, 0, ui.hMono)
+	ui.addCtrl(0, "STATIC", "Log Instalasi && Diagnostik Real-Time:", 0, 16, 694, 280, 18, 0, ui.hFont)
+	ui.edtLog = ui.addCtrl(wsExClientEdge, "EDIT", "", esMultiline|esAutoVScroll|esReadOnly|wsVScroll|wsBorder, 16, 714, 762, 170, 0, ui.hMono)
 
 	ui.appendLogLocal("Selamat datang di " + edition.Name + " Windows 64-bit Installer.")
 	ui.appendLogLocal("Catatan Penting:")
@@ -578,6 +586,20 @@ func getText(hwnd uintptr) string {
 func isChecked(hwnd uintptr) bool {
 	r, _, _ := procSendMessageW.Call(hwnd, bmGetCheck, 0, 0)
 	return r == bstChecked
+}
+
+// refreshSSHEnable decides whether the public key field is editable. It is the
+// input for the SSH Maintenance checkbox *and* for the dedicated Configure SSH
+// Access mode, so it must be live in either case. Leaving it disabled when the
+// SSH-only mode is selected would make an empty field the only possible input,
+// and an empty field means revoke.
+func (ui *installerUI) refreshSSHEnable() {
+	en := uintptr(0)
+	if isChecked(ui.chkSSH) || isChecked(ui.radSSH) {
+		en = 1
+	}
+	procEnableWindow.Call(ui.edtSSHKey, en)
+	procEnableWindow.Call(ui.btnSSHKey, en)
 }
 
 func (ui *installerUI) appendLogLocal(line string) {
@@ -702,7 +724,7 @@ func (ui *installerUI) flushEvents() {
 						ui.appendLogLocal("[LAN] Perangkat terakhir diingat: MAC " + ev.doneMAC)
 					}
 				}
-				ui.showSuccessDialog(ev.doneMode)
+				ui.showSuccessDialog(ev)
 				if rebootsDevice(ev.doneMode) {
 					ui.rediscoverAfterReboot()
 				}
@@ -855,6 +877,9 @@ func (ui *installerUI) selectedMode() orchestrator.OperationMode {
 	if isChecked(ui.radConfig) {
 		return orchestrator.ModeConfigureOnly
 	}
+	if isChecked(ui.radSSH) {
+		return orchestrator.ModeSSHAccess
+	}
 	if isChecked(ui.radRestore) {
 		return orchestrator.ModeRestoreBackup
 	}
@@ -885,7 +910,7 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 	}
 
 	var pubKey string
-	if isChecked(ui.chkSSH) {
+	if isChecked(ui.chkSSH) && mode != orchestrator.ModeSSHAccess {
 		kp := strings.TrimSpace(getText(ui.edtSSHKey))
 		if kp == "" {
 			procMessageBoxW.Call(ui.hwnd,
@@ -901,6 +926,50 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 			return
 		}
 		pubKey = strings.TrimSpace(string(b))
+	}
+
+	// SSH-only mode: the key field is the whole input. Filled means enroll or
+	// replace, empty means revoke — and the confirmation below states which,
+	// because an empty field is otherwise an easy mistake to make.
+	if mode == orchestrator.ModeSSHAccess {
+		if kp := strings.TrimSpace(getText(ui.edtSSHKey)); kp != "" {
+			b, err := os.ReadFile(kp)
+			if err != nil {
+				procMessageBoxW.Call(ui.hwnd,
+					uintptr(unsafe.Pointer(u16("Gagal membaca file SSH public key: "+err.Error()))),
+					uintptr(unsafe.Pointer(u16("Error Public Key"))), mbOK|mbIconError)
+				return
+			}
+			pubKey = strings.TrimSpace(string(b))
+		}
+		if err := sshflash.ValidateSSHAccess(pubKey); err != nil {
+			procMessageBoxW.Call(ui.hwnd,
+				uintptr(unsafe.Pointer(u16(err.Error()))),
+				uintptr(unsafe.Pointer(u16("SSH Public Key Tidak Valid"))), mbOK|mbIconWarn)
+			return
+		}
+		var msg string
+		if pubKey == "" {
+			msg = "Kolom public key kosong, jadi proses ini akan MENCABUT akses SSH:\n\n" +
+				"• /root/.ssh/authorized_keys akan dihapus.\n" +
+				"• Flag /etc/xiaozhi/enable_ssh akan dimatikan.\n" +
+				"• Dropbear berhenti saat Clova menyala berikutnya.\n\n" +
+				"Wi-Fi, aktivasi Xiaozhi, dan berkas lain TIDAK diubah.\n\nLanjutkan mencabut akses SSH?"
+		} else {
+			msg = "Proses ini akan MENAMBAH / MENGGANTI kunci SSH pada unit ini:\n\n" +
+				"• Public key: " + sshflash.SSHPublicKeyFingerprint(pubKey) + "\n" +
+				"• Ditulis ke /root/.ssh/authorized_keys (0600, folder 0700).\n" +
+				"• Flag /etc/xiaozhi/enable_ssh dinyalakan.\n\n" +
+				"Tanpa reflash firmware. Wi-Fi, aktivasi Xiaozhi, dan berkas lain TIDAK diubah.\n" +
+				"Kunci lama (bila ada) akan diganti.\n\nLanjutkan?"
+		}
+		ans, _, _ := procMessageBoxW.Call(ui.hwnd,
+			uintptr(unsafe.Pointer(u16(msg))),
+			uintptr(unsafe.Pointer(u16("Konfirmasi Akses SSH"))),
+			mbYesNo|mbIconQuestion)
+		if ans != idYes {
+			return
+		}
 	}
 
 	// Confirm destructive/write operations clearly
@@ -947,6 +1016,7 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 	go func() {
 		defer cancel()
 		var deviceMAC string
+		var fingerprint string
 		err := orchestrator.Run(ctx, opts, orchestrator.Callbacks{
 			Log: func(msg string) {
 				ui.postEvent(uiEvent{logLine: msg})
@@ -957,11 +1027,14 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 			Device: func(mac string) {
 				deviceMAC = mac
 			},
+			SSHInfo: func(fp string) {
+				fingerprint = fp
+			},
 			Phase: func(p orchestrator.Phase) {
 				ui.postEvent(uiEvent{phase: p})
 			},
 		})
-		ui.postEvent(uiEvent{hasDone: true, doneErr: err, doneMode: mode, doneMAC: deviceMAC})
+		ui.postEvent(uiEvent{hasDone: true, doneErr: err, doneMode: mode, doneMAC: deviceMAC, doneFP: fingerprint})
 	}()
 }
 
@@ -1010,9 +1083,9 @@ func (ui *installerUI) showGuideDialog() {
 		uintptr(unsafe.Pointer(u16("Panduan Aktivasi xiaozhi.me & MCP"))), mbOK|mbIconInfo)
 }
 
-func (ui *installerUI) showSuccessDialog(mode orchestrator.OperationMode) {
+func (ui *installerUI) showSuccessDialog(ev uiEvent) {
 	var msg string
-	switch mode {
+	switch ev.doneMode {
 	case orchestrator.ModeFreshInstall:
 		msg = "Fresh Install " + edition.Name + " BERHASIL!\n\n" +
 			"Langkah selanjutnya:\n" +
@@ -1024,6 +1097,23 @@ func (ui *installerUI) showSuccessDialog(mode orchestrator.OperationMode) {
 		msg = "Update Firmware BERHASIL!\n\nWi-Fi, aktivasi Xiaozhi, kunci SSH, dan pairing Bluetooth pengguna tetap utuh."
 	case orchestrator.ModeConfigureOnly:
 		msg = "Konfigurasi berhasil diperbarui! Clova sedang reboot dengan pengaturan baru."
+	case orchestrator.ModeSSHAccess:
+		msg = "Akses SSH berhasil diperbarui!\n\n" +
+			"Tidak ada reboot otomatis. Langkah selanjutnya:\n" +
+			"1. Cabut kabel USB dari PC.\n" +
+			"2. Cabut lalu colokkan kembali adaptor daya Clova (USB-C 5V).\n" +
+			"3. Tunggu ~30 detik sampai LED hijau (STANDBY).\n" +
+			"4. Hubungkan dari PC/HP di jaringan yang sama:\n" +
+			"   ssh -i <kunci-privat-Anda> root@<IP-Clova>\n\n"
+		if ev.doneFP != "" {
+			msg += "Sidik jari host key perangkat (SHA256):\n" + ev.doneFP + "\n\n" +
+				"Saat koneksi pertama SSH menampilkan sidik jari ini — nilainya harus SAMA PERSIS.\n" +
+				"Bila berbeda, JANGAN lanjutkan: bisa jadi itu bukan perangkat Anda."
+		} else {
+			msg += "Perangkat belum punya host key, jadi sidik jari baru bisa dicocokkan setelah Clova menyala\n" +
+				"(Dropbear membuatnya saat boot pertama). Bila muncul peringatan kunci baru, cocokkan\n" +
+				"MAC perangkat Anda terlebih dahulu sebelum menerima."
+		}
 	case orchestrator.ModeRestoreBackup:
 		msg = "Restore Original Firmware BERHASIL!\n\nPartisi mtd1 dikembalikan ke backup original Anda dan bootloader mtd0/2/3 tetap utuh."
 	case orchestrator.ModeBackupOnly:
@@ -1101,7 +1191,9 @@ const (
 )
 
 // rebootsDevice reports whether a mode restarts Clova, taking it off the
-// network for a while.
+// network for a while. SSH Access is deliberately absent: it changes two files
+// and leaves the unit in RAM Linux, so the operator power-cycles it when they
+// are ready instead of having the installer do it for them.
 func rebootsDevice(mode orchestrator.OperationMode) bool {
 	switch mode {
 	case orchestrator.ModeFreshInstall, orchestrator.ModeUpdateKeepConfig,
@@ -1392,13 +1484,10 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			ui.startJob(orchestrator.ModeBackupOnly)
 		case idBtnGuide:
 			ui.showGuideDialog()
-		case idChkSSH:
-			en := uintptr(0)
-			if isChecked(ui.chkSSH) {
-				en = 1
-			}
-			procEnableWindow.Call(ui.edtSSHKey, en)
-			procEnableWindow.Call(ui.btnSSHKey, en)
+		case idChkSSH, idRadTestRAM, idRadFresh, idRadUpdate, idRadConfig, idRadSSH, idRadRest:
+			// Any of these can change which mode is active, and the SSH key
+			// field is shared between the checkbox and the SSH-only mode.
+			ui.refreshSSHEnable()
 		case idBtnSSHKey:
 			if p := ui.pickPubKeyFile(); p != "" {
 				procSetWindowTextW.Call(ui.edtSSHKey, uintptr(unsafe.Pointer(u16(p))))

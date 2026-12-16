@@ -14,7 +14,7 @@ import (
 // report a later write compares against, so gating them would make a device with
 // a historical fault unable to obtain the proof that clears it.
 func TestOnlyWritingModesAreGatedByTheECCAudit(t *testing.T) {
-	for _, mode := range []OperationMode{ModeFreshInstall, ModeUpdateKeepConfig, ModeConfigureOnly, ModeRestoreBackup} {
+	for _, mode := range []OperationMode{ModeFreshInstall, ModeUpdateKeepConfig, ModeConfigureOnly, ModeRestoreBackup, ModeSSHAccess} {
 		if !writesNAND(mode) {
 			t.Errorf("mode %d writes mtd1 and must pass the ECC audit", mode)
 		}
@@ -23,6 +23,28 @@ func TestOnlyWritingModesAreGatedByTheECCAudit(t *testing.T) {
 		if writesNAND(mode) {
 			t.Errorf("mode %d is read-only and must stay able to create the audit baseline", mode)
 		}
+	}
+}
+
+// SSH Access is the one mode that must work without Wi-Fi details and without a
+// rootfs: it reuses the unit's existing system and only writes the two SSH
+// files, so requiring either would make it unusable for its purpose.
+func TestSSHAccessValidatesWithoutWiFiOrRootfs(t *testing.T) {
+	if err := ValidateJobOptions(JobOptions{Mode: ModeSSHAccess}); err != nil {
+		t.Fatalf("SSH Access with an empty key (revoke) must pass: %v", err)
+	}
+	if err := ValidateJobOptions(JobOptions{
+		Mode:    ModeSSHAccess,
+		UserCfg: sshflash.UserConfig{SSHPublicKey: "not-a-key"},
+	}); err == nil {
+		t.Fatal("SSH Access accepted a malformed public key")
+	}
+	dir := t.TempDir()
+	if _, err := findRootfs(dir); err == nil {
+		t.Fatal("the fixture directory unexpectedly holds a rootfs")
+	}
+	if modeNeedsRootfs(ModeSSHAccess) {
+		t.Fatal("SSH Access must not require a rootfs image")
 	}
 }
 

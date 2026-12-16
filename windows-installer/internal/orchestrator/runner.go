@@ -23,6 +23,11 @@ const (
 	ModeRestoreBackup
 	ModeBackupOnly
 	ModeTestRAMBootOnly
+	// ModeSSHAccess changes only the unit's SSH enrolment. It is deliberately
+	// separate from ModeConfigureOnly, which rewrites Wi-Fi and the Xiaozhi
+	// configuration along the way: an operator who only wants to add or revoke
+	// a key must not have their other settings rewritten to do it.
+	ModeSSHAccess
 )
 
 // writesNAND reports whether a mode writes to mtd1 and must therefore clear the
@@ -35,7 +40,7 @@ const (
 // exactly the dead end this list exists to prevent.
 func writesNAND(mode OperationMode) bool {
 	switch mode {
-	case ModeFreshInstall, ModeUpdateKeepConfig, ModeConfigureOnly, ModeRestoreBackup:
+	case ModeFreshInstall, ModeUpdateKeepConfig, ModeConfigureOnly, ModeRestoreBackup, ModeSSHAccess:
 		return true
 	}
 	return false
@@ -55,6 +60,10 @@ type Callbacks struct {
 	// Device receives the unit's own wlan0 MAC once the hardware is verified,
 	// so the caller can remember which Clova this run acted on.
 	Device func(mac string)
+	// SSHInfo receives the device's SSH host key fingerprint after SSH Access
+	// mode runs. The operator has to compare it on first connection, so the
+	// success dialog shows it rather than leaving it buried in the log.
+	SSHInfo func(fingerprint string)
 	// Phase reports the coarse stage of the job. The GUI gates its destructive
 	// controls on this rather than on the progress percentage: the percentage is
 	// an estimate the operator reads, while the phase is what the job is
@@ -105,6 +114,12 @@ func (cb Callbacks) device(mac string) {
 	}
 }
 
+func (cb Callbacks) sshInfo(fingerprint string) {
+	if cb.SSHInfo != nil {
+		cb.SSHInfo(strings.TrimSpace(fingerprint))
+	}
+}
+
 func ValidateJobOptions(opts JobOptions) error {
 	if opts.Mode == ModeFreshInstall {
 		if strings.TrimSpace(opts.UserCfg.WiFiSSID) == "" {
@@ -114,6 +129,13 @@ func ValidateJobOptions(opts JobOptions) error {
 	if opts.Mode == ModeRestoreBackup {
 		if strings.TrimSpace(opts.RestoreBackupDir) == "" {
 			return fmt.Errorf("pilih folder backup original (berisi mtd1-system-backup.tar.gz & SHA256SUMS.txt) terlebih dahulu")
+		}
+	}
+	// SSH Access takes the key field as its whole input, so the key is checked
+	// here — before any USB or device work — rather than mid-run.
+	if opts.Mode == ModeSSHAccess {
+		if err := sshflash.ValidateSSHAccess(opts.UserCfg.SSHPublicKey); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -450,6 +472,16 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 			return err
 		}
 		cb.progress("Selesai", 100, "Konfigurasi berhasil diperbarui! Clova sedang reboot.")
+		return nil
+
+	case ModeSSHAccess:
+		cb.progress("Akses SSH", 80, "Menyiapkan kunci SSH di mtd1 (tanpa reflash, tanpa mengubah konfigurasi lain)...")
+		fingerprint, err := cli.ConfigureSSHAccess(opts.UserCfg.SSHPublicKey, cb.log)
+		if err != nil {
+			return err
+		}
+		cb.sshInfo(fingerprint)
+		cb.progress("Selesai", 100, "Akses SSH diperbarui. Tidak ada reboot otomatis: cabut kabel USB lalu colokkan kembali adaptor daya Clova.")
 		return nil
 
 	case ModeRestoreBackup:

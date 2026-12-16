@@ -46,8 +46,10 @@ cp ~/.ssh/clova_ed25519.pub ~/storage/downloads/
 
 ## 2. Daftarkan public key melalui Windows Installer
 
-1. Pilih Fresh Install hanya untuk firmware pabrik yang kompatibel. Untuk unit Xiaozhi yang sudah berjalan, pilih Konfigurasi saja dan periksa ulang Wi-Fi, OTA, wake word serta integrasi sebelum menyimpan. Update Firmware mempertahankan kunci yang sudah ada.
-2. Centang SSH Maintenance. Pilih **clova_ed25519.pub**, satu baris yang diawali ssh-ed25519. Jika memakai Linux atau Termux, salin hanya file .pub ke PC Windows. Jangan memilih kunci privat.
+Untuk unit Xiaozhi yang sudah berjalan, cara paling langsung adalah mode **Configure SSH Access**: hanya berkas SSH yang diubah, tanpa reflash dan tanpa menyentuh Wi-Fi atau aktivasi. Fresh Install dan Konfigurasi saja juga menerima public key yang sama, tetapi keduanya mengganti lebih banyak hal. Lihat [panduan SSH mode USB](docs/SSH-GUIDE-ID.md).
+
+1. Pilih **Configure SSH Access**, atau Fresh Install hanya untuk firmware pabrik yang kompatibel. Untuk unit Xiaozhi yang sudah berjalan lewat Konfigurasi saja, periksa ulang Wi-Fi, OTA, wake word serta integrasi sebelum menyimpan. Update Firmware mempertahankan kunci yang sudah ada.
+2. Isi kolom **SSH Maintenance (Ed25519 .pub)** dengan berkas `.pub` (satu baris yang diawali ssh-ed25519). Untuk mode SSH saja, kosongkan kolom berarti mencabut akses. Jika memakai Linux atau Termux, salin hanya file .pub ke PC Windows. Jangan memilih kunci privat.
 3. Installer menerima satu public key dan mengganti isi authorized_keys saat dikonfigurasi. Mendaftarkan kunci baru dapat memutus akses kunci sebelumnya. Jangan menyalin private key ke perangkat lain untuk mengatasinya.
 4. Setelah boot normal, lihat alamat IP speaker di daftar DHCP router. Cocokkan unit. Gunakan Wi-Fi tepercaya dan jangan teruskan port 22 dari internet.
 
@@ -80,4 +82,6 @@ exit
 - Permission denied (publickey) biasanya berarti file .pub yang terdaftar berbeda. Periksa pasangan kunci dan pastikan memakai akun root.
 - Connection refused dapat berarti SSH belum diaktifkan. Timeout dapat berarti alamat berubah, isolasi Wi-Fi aktif atau speaker masih boot.
 - Diagnostik LAN bawaan installer belum mendukung kunci privat dengan frasa sandi dan belum memverifikasi fingerprint host. Gunakan terminal OpenSSH untuk akses yang terverifikasi. Jangan hilangkan frasa sandi demi diagnostik.
-- Jika tidak dibutuhkan lagi, matikan SSH melalui Konfigurasi saja dengan memeriksa kembali seluruh isian. Jangan membagikan file privat, arsip backup, kode aktivasi atau log mentah.
+- Jika tidak dibutuhkan lagi, cabut SSH lewat mode Configure SSH Access dengan mengosongkan kolom kunci (atau lewat Konfigurasi saja dengan memeriksa kembali seluruh isian). Jangan membagikan file privat, arsip backup, kode aktivasi atau log mentah.
+
+Panduan lengkap, termasuk pencabutan kunci dan diagnosa kegagalan host key, ada di [Panduan SSH mode USB](docs/SSH-GUIDE-ID.md).

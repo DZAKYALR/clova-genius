@@ -1,6 +1,6 @@
-# Panduan Universal RC1
+# Panduan Universal RC2 (offline)
 
-**Untuk pengujian setelah mendapat persetujuan.** Hanya Clova ON+ NL-S300KRL Amlogic A113X. Pengujian offline belum membuktikan proses boot atau pemulihan NAND fisik.
+**Untuk pengujian setelah mendapat persetujuan.** Hanya Clova ON+ NL-S300KRL Amlogic A113X. Pengujian offline belum membuktikan proses boot atau pemulihan NAND fisik. Kandidat internal, belum publik.
 
 ## Persiapan
 
@@ -9,13 +9,13 @@ Gunakan PC Windows 10/11 x64, hak administrator, kabel USB data, daya stabil, fo
 Simpan ZIP dan .sha256 berdampingan. Jalankan PowerShell di folder tersebut.
 
 ~~~powershell
-$zip = 'Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC1.zip'
+$zip = 'Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip'
 $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum berbeda. Hentikan.' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\ClovaUniversalRC1
+Expand-Archive -LiteralPath $zip -DestinationPath .\ClovaUniversalRC2
 ~~~
 
-Buka folder hasil ekstraksi. Jalankan ClovaXiaozhiInstaller.exe dan periksa label Universal RC1.
+Buka folder hasil ekstraksi. Jalankan ClovaXiaozhiInstaller.exe dan periksa label Universal RC2.
 
 ## USB dan RAM Boot
 
@@ -36,9 +36,13 @@ Installer merakit sistem, memeriksa ulang ECC dan identitas, lalu menyiapkan ber
 
 Pilih **Update Firmware** untuk klien v1.1 atau v1.2 yang cocok. Installer membuat checkpoint sistem dan konfigurasi. Jalur Tier 4 memakai audio unit sendiri dan hanya mengganti klien serta metadata. Jangan pilih Fresh Install untuk mengatasi kegagalan update.
 
+## SSH saja, tanpa reflash
+
+Pilih **Configure SSH Access** bila hanya ingin menambah, mengganti atau mencabut kunci SSH. Mode ini memakai sesi USB RAM yang sama, menulis hanya `/root/.ssh/authorized_keys` dan flag `/etc/xiaozhi/enable_ssh`, dan tidak mengubah Wi-Fi, aktivasi Xiaozhi maupun berkas lain. Isi kolom kunci dengan berkas `.pub` untuk mendaftar atau mengganti; kosongkan untuk mencabut. Unit yang masih memakai firmware pabrik ditolak, jadi jalankan Fresh Install dulu. Mode ini **tidak** melakukan reboot otomatis: cabut kabel USB, lalu cabut dan colokkan kembali adaptor daya Clova. Catat sidik jari host key (SHA256) yang ditampilkan dan cocokkan saat koneksi pertama. Detail di [panduan SSH mode USB](docs/SSH-GUIDE-ID.md).
+
 ## Setelah operasi
 
-Jangan cabut kabel sampai proses selesai dan reboot dilaporkan. Setelah itu gunakan adaptor biasa. Periksa Wi-Fi, aktivasi jika diminta, tombol O untuk mengulang kode, percakapan, LED ungu, Bluetooth dan boot normal. Simpan backup.
+Jangan cabut kabel sampai proses selesai dan reboot dilaporkan. Khusus mode **Configure SSH Access**, tidak ada reboot otomatis: selesaikan, cabut kabel USB, lalu nyalakan ulang Clova dengan mencabut dan mencolokkan adaptor daya. Setelah itu gunakan adaptor biasa. Periksa Wi-Fi, aktivasi jika diminta, tombol O untuk mengulang kode, percakapan, LED ungu, Bluetooth dan boot normal. Simpan backup.
 
 ## Pemulihan
 

@@ -1,4 +1,6 @@
-# FAQ Universal RC1
+# FAQ Universal RC2 (offline)
+
+> Kandidat internal, belum publik dan belum lolos uji perangkat fisik.
 
 **Harus memasang v1.0 dulu?**
 Tidak. Pilih Fresh Install untuk unit pabrik yang kompatibel, atau Update Firmware untuk Xiaozhi v1.1 dan v1.2. Lihat [panduan](INSTALL.md).
@@ -26,3 +28,6 @@ Sebutkan versi lama, versi Windows, tahap terakhir dan pesan kesalahan yang suda
 
 **Cara mengakses SSH dari PC atau HP?**
 Ikuti [SSH untuk Windows, Linux dan Termux](SSH.md).
+
+**Bisa menambah, mengganti atau mencabut kunci SSH tanpa reflash?**
+Bisa. Pilih mode **Configure SSH Access** dan sambungkan Clova lewat USB RAM seperti mode lain. Hanya `/root/.ssh/authorized_keys` dan flag `/etc/xiaozhi/enable_ssh` yang ditulis; Wi-Fi, aktivasi Xiaozhi dan berkas lain tidak diubah. Kolom kunci kosong berarti mencabut akses. Mode ini tidak melakukan reboot otomatis, jadi cabut kabel USB lalu nyalakan ulang Clova sendiri. Unit yang masih memakai firmware pabrik ditolak; jalankan Fresh Install dulu. Kunci yang sudah terdaftar tetap bertahan setelah Update Firmware. Detail dan diagnosa ada di [panduan SSH mode USB](docs/SSH-GUIDE-ID.md).
