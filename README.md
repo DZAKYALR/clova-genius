@@ -52,11 +52,11 @@ SHA-256 ZIP **99a43e648bb950dc29fcc945ad3edf4aead2ec5a85c7e9bca4dd6304c7aa91a3**
 <table>
   <tr>
     <th>Speaker Clova ON+</th>
-    <th>Installer Windows (tampilan v1.1)</th>
+    <th>Installer Windows v1.2.1</th>
   </tr>
   <tr>
     <td align="center"><a href="docs/images/clova-on-plus.jpg"><img src="docs/images/clova-on-plus.jpg" alt="Speaker Clova ON+ dengan LED hijau" width="135"></a></td>
-    <td align="center"><a href="docs/images/windows-installer-v1.1-startup-audio-rc-r2.jpg"><img src="docs/images/windows-installer-v1.1-startup-audio-rc-r2.jpg" alt="Tampilan Clova Xiaozhi Installer v1.1 Startup Audio RC r2 di Windows" width="180"></a></td>
+    <td align="center"><a href="docs/images/windows-installer-v1.2.1.png"><img src="docs/images/windows-installer-v1.2.1.png" alt="Clova Xiaozhi Installer v1.2.1 menunggu perangkat dalam mode USB boot" width="180"></a></td>
   </tr>
 </table>
 
