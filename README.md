@@ -1,8 +1,29 @@
-# Clova Xiaozhi Edition v1.2
+# Clova Xiaozhi Edition v1.2.1
 
-Firmware LINE Clova ON+ **NL-S300KRL** (Amlogic A113X) dengan installer portabel untuk Windows 10/11 x64. Layanan bawaan menggunakan [Xiaozhi](https://xiaozhi.me). Integrasi Genius V3 bersifat opsional.
+**Tier 4 | Prarilis Windows 10/11 x64 | Pembaruan saja**
 
-**[Unduh Windows Installer v1.2](https://github.com/bapul-droid/clova-genius/releases/download/v1.2/Clova-Xiaozhi-v1.2-Windows-x64.zip)** | [Checksum SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2/Clova-Xiaozhi-v1.2-Windows-x64.zip.sha256) | [Catatan rilis](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2) | [Changelog](CHANGELOG.md)
+Paket untuk LINE Clova ON+ NL-S300KRL yang sudah memakai klien Xiaozhi v1.1 atau v1.2 yang kompatibel. Untuk firmware pabrik, berhenti di sini. Fresh Install tidak tersedia.
+
+[Unduh ZIP](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1/Clova-Xiaozhi-v1.2.1-Windows-x64-tier4.zip) | [SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1/Clova-Xiaozhi-v1.2.1-Windows-x64-tier4.zip.sha256) | [Panduan instalasi](INSTALL.md) | [FAQ](FAQ.md) | [Changelog](CHANGELOG.md)
+
+## Apa yang berubah
+
+Dewi membacakan kode aktivasi jika diperlukan. Tekan O untuk mendengarkan ulang. Installer memberi panduan saat USB gagal terdeteksi dan dapat menampilkan kode jika LAN serta SSH tersedia.
+
+Tier 4 menggunakan audio startup dan komponen sistem dari unit sendiri. Installer memverifikasi checkpoint dan hasil rekonstruksi sebelum mengganti klien serta metadata versi. Pengaturan Wi-Fi, pairing Bluetooth dan aktivasi yang sudah tersimpan dipertahankan.
+
+## Sebelum memulai
+
+1. Cocokkan checksum ZIP dan ekstrak ke folder baru. Gunakan paket ZIP di Assets. Arsip Source code tidak berisi aplikasi siap pakai.
+2. Ikuti [panduan](INSTALL.md) untuk Test RAM Boot Only dan Backup Original Saja sebelum Update Firmware.
+3. Jangan lanjut jika model, checksum, ECC atau basis klien bermasalah. Jangan membagikan folder backup.
+
+Uji offline lulus untuk kedua basis. Alur penuh Windows ke NAND pada paket publik ini belum diuji di perangkat fisik.
+
+
+SHA-256 ZIP **99a43e648bb950dc29fcc945ad3edf4aead2ec5a85c7e9bca4dd6304c7aa91a3**
+
+[Sumber installer untuk tag v1.2.1](https://github.com/bapul-droid/clova-genius/tree/v1.2.1) | [GitHub Release](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1)
 
 [Lihat foto dan spesifikasi speaker CLOVA ON+ (NL-S300KRL) di LG U+](https://www.lguplus.com/smart-home/device/IOT1000114)
 
@@ -16,29 +37,6 @@ Firmware LINE Clova ON+ **NL-S300KRL** (Amlogic A113X) dengan installer portabel
     <td align="center"><a href="docs/images/windows-installer-v1.1-startup-audio-rc-r2.jpg"><img src="docs/images/windows-installer-v1.1-startup-audio-rc-r2.jpg" alt="Tampilan Clova Xiaozhi Installer v1.1 Startup Audio RC r2 di Windows" width="180"></a></td>
   </tr>
 </table>
-
-## Perubahan v1.2
-
-- **Percakapan lanjutan** lebih peka saat LED ungu menyala. Buffer audio 600 ms membantu menangkap awal kalimat.
-- **Bluetooth** memberi satu konfirmasi saat mode diubah lewat suara. Notifikasi ponsel tersambung dan terputus tetap terpisah.
-- **Device Plane** mendukung autentikasi Bearer dan menyamarkan token di log koneksi.
-
-## Pemasangan
-
-1. Unduh ZIP. Jalankan perintah PowerShell berikut di folder unduhan dan cocokkan hasilnya dengan SHA-256 di bawah.
-2. Ekstrak seluruh ZIP. Biarkan folder firmware dan drivers berdampingan dengan EXE.
-3. Baca **README-WINDOWS.txt**, jalankan **Test RAM Boot Only**, lalu **Backup Only**. Simpan backup terverifikasi dari speaker yang sama sebelum menulis firmware.
-4. Gunakan **Update Firmware** untuk perangkat yang sudah memakai edisi ini. Hentikan proses jika pemeriksaan ECC atau identitas perangkat menolak penulisan.
-
-```powershell
-Get-FileHash .\Clova-Xiaozhi-v1.2-Windows-x64.zip -Algorithm SHA256
-```
-
-SHA-256 ZIP `14c903321391caf77dcd87dc0144d667fd4f06c716b6ea725113f63c025746be`
-
-Klien v1.2.0-rc2 telah lulus uji pengguna di satu Clova ON+. Paket v1.2 memuat binary yang identik. Installer lulus pengujian otomatis dan audit paket. Alur instalasi penuh dari Windows v1.2 ke NAND belum diuji langsung.
-
-[Source v1.2](https://github.com/bapul-droid/clova-genius/tree/v1.2) | [Panduan paket](https://github.com/bapul-droid/clova-genius/blob/v1.2/windows-installer/README-WINDOWS.txt) | [Rilis sebelumnya](https://github.com/bapul-droid/clova-genius/releases)
 
 ## Fitur Utama (Core Firmware — 100% Mandiri Tanpa Server Privat)
 
@@ -61,7 +59,7 @@ Klien v1.2.0-rc2 telah lulus uji pengguna di satu Clova ON+. Paket v1.2 memuat b
 - **Kontrol Suara Bawaan (On-Device MCP)**: Atur volume (`self.audio_speaker.set_volume` / `adjust_volume`), aktif/nonaktif Bluetooth (`self.bluetooth.set_mode`), kontrol media lokal, dan cek status perangkat.
 - **SSH Maintenance Opsional & Aman**: **Nonaktif secara default** (`S55dropbear` hanya aktif jika pengguna secara eksplisit mengaktifkannya beserta SSH public key sendiri).
 
-## Arsitektur 3 Pilar Repository
+## Struktur pengembangan di main (terpisah dari snapshot installer)
 
 ```text
 .

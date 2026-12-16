@@ -2,6 +2,17 @@
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
+
+## v1.2.1 - 16 Desember 2026 - Prarilis Tier 4
+
+- Dewi membacakan kode aktivasi saat diperlukan. Tekan O untuk mengulang tanpa reboot.
+- Installer menyediakan Salin Kode dan Buka xiaozhi.me jika akses LAN dan SSH tersedia. Diagnostik USB, batas waktu dan pemilihan unit di LAN diperjelas.
+- Update Firmware memakai checkpoint lokal dan memeriksa SHA-256 klien sebelum mengganti dua berkas. Bootloader, konfigurasi dan komponen vendor tetap di perangkat.
+- Fresh Install diblokir. Test RAM Boot Only menjadi pilihan awal. Paket ini tidak mendukung firmware pabrik.
+- Uji offline pada dua basis mencakup rekonstruksi, penolakan data rusak, simulasi penggantian dan rollback. Belum ada uji Windows ke NAND untuk paket publik ini.
+
+- [Unduhan dan SHA-256](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1). SHA-256 ZIP 99a43e648bb950dc29fcc945ad3edf4aead2ec5a85c7e9bca4dd6304c7aa91a3.
+
 ## [1.2.0] - 2026-12-14
 
 - [Windows 10/11 x64 installer, firmware, drivers and guide](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2). ZIP SHA-256 `14c903321391caf77dcd87dc0144d667fd4f06c716b6ea725113f63c025746be`.
