@@ -37,9 +37,3 @@ Jika `WorldCup Device` atau `GX-CHIP` tidak muncul di Zadig, pasang paket driver
    ![Dialog Zadig: The driver was installed successfully](docs/images/winusb-03-installed.webp)
 
    Yang perlu dilihat di sini adalah dialog suksesnya. Nama perangkat lain yang terlihat di belakang dialog bukan target instalasi; gunakan ID Clova pada langkah 2.
-
-4. Buka Clova Installer, pilih **Test RAM Boot Only**, lalu mulai. Saat installer menunggu U-Boot, pastikan adaptor daya Clova tercabut, lalu colokkan kabel USB **data** langsung ke PC, tanpa menahan Mute/Action. Pada pengujian ini, Clova terdeteksi lewat USB, **RAM Boot** berhasil, adaptor jaringan **RNDIS** muncul, dan koneksi **SSH** berhasil. Ini menunjukkan driver WinUSB berfungsi.
-
-   ![Hasil uji Test RAM Boot Only setelah instalasi WinUSB](docs/images/winusb-04-ram-boot.webp)
-
-> **Catatan:** Peringatan audit NAND tidak berkaitan dengan instalasi driver. Tetap ikuti proteksi installer dan jangan lanjut flashing jika audit belum lulus.
