@@ -32,7 +32,7 @@ Karena bootloader (`mtd0`) dan U-Boot USB Burn Mode (`1B8E:C003`) tidak pernah d
 
 ## Cara Restore Original Firmware dari Windows Installer
 
-1. Hubungkan Clova ON+ ke PC Windows menggunakan kabel **USB-A** (hindari kabel USB C-to-C langsung) sambil masuk mode U-Boot (`1B8E:C003`).
+1. Dengan adaptor daya tercabut, colokkan kabel USB **data** dari Clova ON+ langsung ke port USB-A PC (hindari kabel C-to-C langsung). Tidak perlu menahan Mute/Action.
 2. Jalankan `ClovaXiaozhiInstaller.exe` (klik **Yes** pada prompt UAC Administrator).
 3. Pastikan status USB menampilkan **`Clova U-Boot (1B8E:C003) — Siap (WinUSB)`**.
 4. Pilih mode operasi: **`Restore Original Firmware (Kembalikan mtd1 dari folder backup terverifikasi SHA256)`**.
@@ -49,7 +49,7 @@ Karena bootloader (`mtd0`) dan U-Boot USB Burn Mode (`1B8E:C003`) tidak pernah d
 
 - **Clova tidak masuk U-Boot (`1B8E:C003`)**:
   - Gunakan kabel **USB-A** atau adaptor USB-A ke USB-C (kabel C-to-C sering tidak memicu deteksi OTG pada Clova ON+).
-  - Cabut power Clova, tahan tombol Mute/Action saat mencolok USB ke PC.
+  - Pastikan adaptor daya Clova tercabut. Saat installer menunggu U-Boot, cabut lalu colokkan kembali kabel USB data tanpa menahan tombol. Jika belum terdeteksi, coba kabel data atau port USB-A lain.
 - **Status `Driver WinUSB belum terpasang`**:
   - Klik **`Install Driver USB (WinUSB)`** -> di Zadig pilih `Options -> List All Devices` -> pilih `GX-CHIP` / `WorldCup Device` (`1B8E:C003`) -> pastikan target driver **`WinUSB`** -> klik **`Install Driver`** / **`Replace Driver`**.
 - **RAM Boot selesai tetapi SSH `192.168.77.1:22` timeout**:
