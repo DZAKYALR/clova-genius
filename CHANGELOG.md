@@ -3,6 +3,18 @@
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
 
+## v1.2.1 Universal RC2 - 16 Desember 2026 - Pre-release
+
+- Mode baru **Configure SSH Access**: menambah, mengganti atau mencabut satu public key Ed25519 lewat kabel USB, tanpa reflash dan tanpa mengubah Wi-Fi, aktivasi Xiaozhi maupun berkas lain. Hanya `authorized_keys` dan flag `enable_ssh` yang ditulis, tanpa password root dan tanpa kunci privat di installer.
+- Satu paket melayani firmware pabrik yang kompatibel (Fresh Install) dan klien Xiaozhi v1.1/v1.2 (Update Firmware Tier 4). Kunci SSH yang sudah terdaftar tetap bertahan setelah Update Firmware.
+- Dialog sukses menampilkan sidik jari host key perangkat (SHA256) untuk dicocokkan saat koneksi pertama. Mode SSH tidak melakukan reboot otomatis.
+- Dokumentasi baru: `docs/SSH-GUIDE-ID.md` dan `docs/TUTORIAL-FACEBOOK-ID.md`.
+- **Lulus pengujian fisik:** Configure SSH Access, autentikasi SSH key-only, verifikasi sidik jari host key, monitoring realtime dan percakapan Xiaozhi.
+- **Belum diuji ulang secara fisik pada paket ini:** Fresh Install dan Update Firmware. Keduanya memakai baseline pengujian sebelumnya dan lulus uji offline; perlakukan keduanya sebagai belum terverifikasi untuk RC2.
+- Status tetap **pre-release**.
+
+- [Unduhan dan SHA-256](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-rc2). SHA-256 ZIP 1b26766f9b18b3493c5d38a4ac467ece1749c532479e4545ed90cdb328f8569c.
+
 ## v1.2.1 - 16 Desember 2026 - Prarilis Tier 4
 
 - Dewi membacakan kode aktivasi saat diperlukan. Tekan O untuk mengulang tanpa reboot.

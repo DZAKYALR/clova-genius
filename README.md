@@ -1,5 +1,27 @@
 # Clova Xiaozhi Edition v1.2.1
 
+## Universal RC2 — pre-release terbaru
+
+**Windows 10/11 x64 | Fresh Install, Update Firmware, Configure SSH Access**
+
+[Unduh ZIP Universal RC2](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-rc2/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip) | [SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-rc2/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip.sha256) | [Panduan instalasi](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/INSTALL.md) | [Panduan SSH mode USB](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/docs/SSH-GUIDE-ID.md) | [FAQ](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/FAQ.md) | [Changelog](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/CHANGELOG.md) | [GitHub Release](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-rc2)
+
+Mode baru: **Configure SSH Access** menambah, mengganti atau mencabut kunci SSH lewat kabel USB, tanpa reflash dan tanpa mengubah Wi-Fi maupun aktivasi. Satu paket melayani firmware pabrik yang kompatibel (Fresh Install) dan Xiaozhi v1.1/v1.2 (Update Firmware).
+
+Cakupan pengujian, apa adanya:
+
+| Bagian | Status |
+|---|---|
+| Configure SSH Access, autentikasi SSH key-only, verifikasi sidik jari host key | Lulus pengujian fisik |
+| Monitoring realtime dan percakapan Xiaozhi | Lulus pengujian fisik |
+| Fresh Install dan Update Firmware | **Belum diuji ulang secara fisik pada Universal RC2.** Memakai baseline pengujian sebelumnya dan lulus uji offline. |
+
+Status tetap **pre-release**. Simpan backup unit Anda dan jangan jadikan paket ini satu-satunya jalur pemulihan.
+
+SHA-256 ZIP **1b26766f9b18b3493c5d38a4ac467ece1749c532479e4545ed90cdb328f8569c**
+
+## Tier 4 v1.2.1 — paket sebelumnya
+
 **Tier 4 | Prarilis Windows 10/11 x64 | Pembaruan saja**
 
 Paket untuk LINE Clova ON+ NL-S300KRL yang sudah memakai klien Xiaozhi v1.1 atau v1.2 yang kompatibel. Untuk firmware pabrik, berhenti di sini. Fresh Install tidak tersedia.
