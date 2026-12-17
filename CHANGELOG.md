@@ -3,6 +3,24 @@
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
 
+## v1.2.1 Universal RC5.4.1 — 17 Desember 2026 — Kandidat uji
+
+Prarilis komunitas direncanakan untuk Windows 10/11 x64. Paket RC5.4.1 berbasis artefak beku `a09ec67`; belum tersedia untuk diunduh.
+
+Deteksi LAN dan pesan saat akses SSH belum aktif sudah diuji pada kandidat ini. Tabel membedakan uji fisik pada kandidat sebelumnya dari uji langsung pada RC5.4.1.
+
+| Pengujian kumulatif | Status |
+| --- | --- |
+| Fresh Install selektif, firmware pabrik `1.2040.70` | **Lulus fisik di RC5.3**; jalur dipertahankan di RC5.4.1. |
+| Restore Original Firmware, `1.2040.70` | **Lulus fisik di RC5.1–RC5.3**; jalur dipertahankan di RC5.4.1. |
+| Wi-Fi tersambung otomatis tanpa portal AP | **Lulus fisik di RC5.3**; dipertahankan di RC5.4.1. |
+| Sapaan Dewi, wake word Alexa, percakapan Xiaozhi | **Lulus fisik di RC5.3**; dipertahankan di RC5.4.1. |
+| Deteksi LAN, pilihan target, dan pesan saat SSH belum aktif | **Lulus fisik di RC5.4.1**. |
+| Configure SSH Access via USB, key-only, dan verifikasi sidik jari host key | **Lulus fisik di RC2**; jalur dipertahankan. |
+| Pengujian offline kedua revisi, `go vet` dan pemeriksaan Windows | **Lulus**: 144 lulus / 0 gagal; GUI 9/9, deteksi LAN 11/11, Windows 4/4, pemeriksaan live lulus. |
+| Fresh Install dan Restore, firmware pabrik `1.2019.62` | **Lulus offline; uji fisik menunggu tester komunitas**. |
+| Update Firmware Tier 4 pada Universal RC5.4.1 | **Lulus offline saja**; belum diuji ulang secara fisik pada paket ini. |
+
 ## v1.2.1 Universal RC2 - 16 Desember 2026 - Pre-release
 
 - Mode baru **Configure SSH Access**: menambah, mengganti atau mencabut satu public key Ed25519 lewat kabel USB, tanpa reflash dan tanpa mengubah Wi-Fi, aktivasi Xiaozhi maupun berkas lain. Hanya `authorized_keys` dan flag `enable_ssh` yang ditulis, tanpa password root dan tanpa kunci privat di installer.

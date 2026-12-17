@@ -2,7 +2,23 @@
 
 [Halaman resmi proyek & panduan unduhan](https://bapul-droid.github.io/clova-genius/)
 
-## Universal RC2 — pre-release terbaru
+## Universal RC5.4.1 — status uji komunitas
+
+Prarilis komunitas direncanakan untuk Windows 10/11 x64. Paket RC5.4.1 berbasis artefak beku `a09ec67`; belum tersedia untuk diunduh.
+
+| Pengujian kumulatif | Status |
+| --- | --- |
+| Fresh Install selektif, firmware pabrik `1.2040.70` | **Lulus fisik di RC5.3**; jalur dipertahankan di RC5.4.1. |
+| Restore Original Firmware, `1.2040.70` | **Lulus fisik di RC5.1–RC5.3**; jalur dipertahankan di RC5.4.1. |
+| Wi-Fi tersambung otomatis tanpa portal AP | **Lulus fisik di RC5.3**; dipertahankan di RC5.4.1. |
+| Sapaan Dewi, wake word Alexa, percakapan Xiaozhi | **Lulus fisik di RC5.3**; dipertahankan di RC5.4.1. |
+| Deteksi LAN, pilihan target, dan pesan saat SSH belum aktif | **Lulus fisik di RC5.4.1**. |
+| Configure SSH Access via USB, key-only, dan verifikasi sidik jari host key | **Lulus fisik di RC2**; jalur dipertahankan. |
+| Pengujian offline kedua revisi, `go vet` dan pemeriksaan Windows | **Lulus**: 144 lulus / 0 gagal; GUI 9/9, deteksi LAN 11/11, Windows 4/4, pemeriksaan live lulus. |
+| Fresh Install dan Restore, firmware pabrik `1.2019.62` | **Lulus offline; uji fisik menunggu tester komunitas**. |
+| Update Firmware Tier 4 pada Universal RC5.4.1 | **Lulus offline saja**; belum diuji ulang secara fisik pada paket ini. |
+
+## Universal RC2 — pre-release yang tersedia
 
 **Windows 10/11 x64 | Fresh Install, Update Firmware, Configure SSH Access**
 
@@ -65,7 +81,7 @@ SHA-256 ZIP **99a43e648bb950dc29fcc945ad3edf4aead2ec5a85c7e9bca4dd6304c7aa91a3**
 ## Fitur Utama (Core Firmware — 100% Mandiri Tanpa Server Privat)
 
 - **Default Xiaozhi / Tenclass (`xiaozhi.me`)**: Setiap pengguna mengaktivasi perangkat dengan akun Xiaozhi masing-masing dan bebas mengonfigurasi **MCP Endpoint** sendiri di portal `xiaozhi.me`.
-- **Provisioning Wi-Fi lewat Captive Portal (v1.1)**: Tahan Mute lima detik membuka hotspot **`Clova-Setup-xxxx`** (tanpa sandi) dengan portal di `192.168.4.1`. Portal juga bisa mengubah **Server OTA** dan **kata pemicu** tanpa mengetik ulang sandi Wi-Fi dan tanpa aktivasi ulang.
+- **Provisioning Wi-Fi lewat Captive Portal (v1.1)**: Tahan Mute lima detik membuka hotspot **`Clova-Setup-xxxx`** (tanpa sandi)  buka notifikasi masuk jaringan untuk mengakses portal. Portal juga bisa mengubah **Server OTA** dan **kata pemicu** tanpa mengetik ulang sandi Wi-Fi dan tanpa aktivasi ulang.
 - **Pilihan Kata Pemicu Alexa / Jarvis (v1.1)**: Dipilih dari portal **maupun** dari installer, memakai engine `microWakeWord` yang sudah ada di perangkat — tanpa flash ulang. Hanya **satu** model dimuat pada satu waktu; Alexa tetap menjadi bawaan.
 - **Suara Dewi (v1.1)**: Dewi memberi notifikasi lokal saat ponsel tersambung atau terputus dan saat mode diubah dengan tombol. Ditambah **chime startup + sapaan** *"Selamat datang. Perangkat siap digunakan."* dan 16 prompt portal berbahasa Indonesia.
 - **Percakapan Natural**: On-demand WebSocket (tanpa idle drop/beep berkala), sapaan awal (`greet.raw`) & penutup (`goodbye.raw`) tersinkron dengan volume utama, follow-up conversation, barge-in, dan audio arbitration ala speaker pintar.
@@ -99,7 +115,7 @@ SHA-256 ZIP **99a43e648bb950dc29fcc945ad3edf4aead2ec5a85c7e9bca4dd6304c7aa91a3**
 │   ├── cmd/installer/         # Entry point GUI/CLI + manifest UAC/ComCtl32/DPI
 │   ├── internal/usb/          # Native Windows winusb.dll + setupapi.dll (tanpa libusb/Python)
 │   ├── internal/ramboot/      # Amlogic AXG U-Boot uploader (256 KiB window, 16 KiB bulk, retry)
-│   ├── internal/netcfg/       # Auto-konfigurasi adapter RNDIS Windows (192.168.77.2/30)
+│   ├── internal/netcfg/       # Auto-konfigurasi adapter RNDIS Windows
 │   ├── internal/sshflash/     # Native Go SSH: HW verify, mandatory backup, fresh/update/restore
 │   ├── internal/gui/          # Native Win32 64-bit GUI (progress bar, live log, auto USB detect)
 │   └── scripts/               # Reproducible cross-compile & manifest generator
