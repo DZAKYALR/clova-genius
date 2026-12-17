@@ -4,7 +4,11 @@
 
 ## Universal RC5.4.1 — status uji komunitas
 
-Prarilis komunitas direncanakan untuk Windows 10/11 x64. Paket RC5.4.1 berbasis artefak beku `a09ec67`; belum tersedia untuk diunduh.
+**Prarilis untuk tester komunitas, bukan rilis stabil.** Windows 10/11 x64. [Unduh ZIP, SHA-256, panduan tester, dan formulir laporan](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc5.4.1).
+
+Paket dibuat dari artefak beku `a09ec67` tanpa rebuild. Dari isi ZIP, hanya satu alamat berformat MAC dalam changelog yang disamarkan. EXE, firmware, dan proteksi NAND tidak berubah.
+
+**SHA-256 ZIP distribusi:** `b4a6ec576356e5928f2997aa2ece6dd08cb87af16b476ae79c11aa66f77e87b9`.
 
 | Pengujian kumulatif | Status |
 | --- | --- |
@@ -18,7 +22,7 @@ Prarilis komunitas direncanakan untuk Windows 10/11 x64. Paket RC5.4.1 berbasis 
 | Fresh Install dan Restore, firmware pabrik `1.2019.62` | **Lulus offline; uji fisik menunggu tester komunitas**. |
 | Update Firmware Tier 4 pada Universal RC5.4.1 | **Lulus offline saja**; belum diuji ulang secara fisik pada paket ini. |
 
-## Universal RC2 — pre-release yang tersedia
+## Universal RC2 — pre-release sebelumnya
 
 **Windows 10/11 x64 | Fresh Install, Update Firmware, Configure SSH Access**
 

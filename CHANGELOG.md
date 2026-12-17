@@ -3,9 +3,13 @@
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
 
-## v1.2.1 Universal RC5.4.1 — 17 Desember 2026 — Kandidat uji
+## v1.2.1 Universal RC5.4.1 — 17 Desember 2026 — Prarilis komunitas
 
-Prarilis komunitas direncanakan untuk Windows 10/11 x64. Paket RC5.4.1 berbasis artefak beku `a09ec67`; belum tersedia untuk diunduh.
+**Prarilis untuk tester komunitas, bukan rilis stabil.** Windows 10/11 x64. [Unduh ZIP, SHA-256, panduan tester, dan formulir laporan](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc5.4.1).
+
+Paket dibuat dari artefak beku `a09ec67` tanpa rebuild. Dari isi ZIP, hanya satu alamat berformat MAC dalam changelog yang disamarkan. EXE, firmware, dan proteksi NAND tidak berubah.
+
+**SHA-256 ZIP distribusi:** `b4a6ec576356e5928f2997aa2ece6dd08cb87af16b476ae79c11aa66f77e87b9`.
 
 Deteksi LAN dan pesan saat akses SSH belum aktif sudah diuji pada kandidat ini. Tabel membedakan uji fisik pada kandidat sebelumnya dari uji langsung pada RC5.4.1.
 
