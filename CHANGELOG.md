@@ -1,4 +1,12 @@
-# Changelog — Clova Xiaozhi Edition
+# Changelog
+
+## v1.2.1 Universal RC6 - hasil uji 17 Desember 2026
+
+- Fresh Install RC6 lulus pada satu unit dengan penanda 1.1939.33. Update Tier 4 dan Restore Original belum diuji secara fisik pada RC6.
+- Perakitan offline lulus untuk tiga revisi. Pengujian mencakup 157 tes Go, 24 tes Windows dan 18 pemeriksaan tambahan.
+- EXE dan payload dipertahankan dari kandidat yang diuji. Label aplikasi tetap RC6 LAB.
+- Peringatan ECC saat membaca mtd0 perlu ditinjau terpisah dari hasil audit mtd1. Simpan semua backup. Jangan menulis ulang bootloader atau melewati penghentian otomatis. Checksum memeriksa salinan berkas dan tidak menjamin setiap halaman NAND terbaca benar.
+
 
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 

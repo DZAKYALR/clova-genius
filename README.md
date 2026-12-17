@@ -1,131 +1,35 @@
-# Clova Xiaozhi Edition v1.2.1
+# Clova Xiaozhi Edition v1.2.1 Universal RC6
 
-[Halaman resmi proyek & panduan unduhan](https://bapul-droid.github.io/clova-genius/)
+[Unduh RC6 dan checksum](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc6) | [Halaman proyek](https://bapul-droid.github.io/clova-genius/)
 
-## Universal RC5.4.1 — status uji komunitas
+**Windows 10/11 x64 | Universal RC6 LAB | kandidat rilis**
 
-Prarilis komunitas direncanakan untuk Windows 10/11 x64. Paket RC5.4.1 berbasis artefak beku `a09ec67`; belum tersedia untuk diunduh.
+Satu installer untuk unit pabrik dan pengguna Xiaozhi. Periksa SHA256 ZIP sebelum ekstraksi. Simpan backup asli milik unit Anda di tempat terpisah.
 
-| Pengujian kumulatif | Status |
-| --- | --- |
-| Fresh Install selektif, firmware pabrik `1.2040.70` | **Lulus fisik di RC5.3**; jalur dipertahankan di RC5.4.1. |
-| Restore Original Firmware, `1.2040.70` | **Lulus fisik di RC5.1–RC5.3**; jalur dipertahankan di RC5.4.1. |
-| Wi-Fi tersambung otomatis tanpa portal AP | **Lulus fisik di RC5.3**; dipertahankan di RC5.4.1. |
-| Sapaan Dewi, wake word Alexa, percakapan Xiaozhi | **Lulus fisik di RC5.3**; dipertahankan di RC5.4.1. |
-| Deteksi LAN, pilihan target, dan pesan saat SSH belum aktif | **Lulus fisik di RC5.4.1**. |
-| Configure SSH Access via USB, key-only, dan verifikasi sidik jari host key | **Lulus fisik di RC2**; jalur dipertahankan. |
-| Pengujian offline kedua revisi, `go vet` dan pemeriksaan Windows | **Lulus**: 144 lulus / 0 gagal; GUI 9/9, deteksi LAN 11/11, Windows 4/4, pemeriksaan live lulus. |
-| Fresh Install dan Restore, firmware pabrik `1.2019.62` | **Lulus offline; uji fisik menunggu tester komunitas**. |
-| Update Firmware Tier 4 pada Universal RC5.4.1 | **Lulus offline saja**; belum diuji ulang secara fisik pada paket ini. |
+[Panduan instalasi dan pemulihan](INSTALL.md) | [SSH Windows, Linux dan Termux](SSH.md) | [Panduan SSH mode USB](docs/SSH-GUIDE-ID.md) | [Tutorial Facebook](docs/TUTORIAL-FACEBOOK-ID.md) | [FAQ](FAQ.md) | [Changelog](CHANGELOG.md)
 
-## Universal RC2 — pre-release yang tersedia
+## Cakupan pengujian
 
-**Windows 10/11 x64 | Fresh Install, Update Firmware, Configure SSH Access**
-
-[Unduh ZIP Universal RC2](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-rc2/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip) | [SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-rc2/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip.sha256) | [Panduan instalasi](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/INSTALL.md) | [Panduan SSH mode USB](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/docs/SSH-GUIDE-ID.md) | [FAQ](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/FAQ.md) | [Changelog](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/CHANGELOG.md) | [GitHub Release](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-rc2)
-
-Mode baru: **Configure SSH Access** menambah, mengganti atau mencabut kunci SSH lewat kabel USB, tanpa reflash dan tanpa mengubah Wi-Fi maupun aktivasi. Satu paket melayani firmware pabrik yang kompatibel (Fresh Install) dan Xiaozhi v1.1/v1.2 (Update Firmware).
-
-Cakupan pengujian, apa adanya:
+Tiga hasil SSH dan monitoring di bawah berasal dari pengujian versi sebelumnya.
 
 | Bagian | Status |
 |---|---|
-| Configure SSH Access, autentikasi SSH key-only, verifikasi sidik jari host key | Lulus pengujian fisik |
+| Configure SSH Access: tambah, ganti dan cabut kunci lewat USB | Lulus pengujian fisik |
+| Autentikasi SSH: koneksi key-only dan verifikasi sidik jari host key | Lulus pengujian fisik |
 | Monitoring realtime dan percakapan Xiaozhi | Lulus pengujian fisik |
-| Fresh Install dan Update Firmware | **Belum diuji ulang secara fisik pada Universal RC2.** Memakai baseline pengujian sebelumnya dan lulus uji offline. |
+| Fresh Install RC6 | Lulus pada satu unit split-usr (1.1939.33). Tester mengonfirmasi boot ulang, Wi-Fi, aktivasi, percakapan dan Bluetooth. |
+| Regresi offline | Perakitan berhasil pada 1.2019.62, 1.2040.70 dan backup asli 1.1939.33. |
+| Update Tier 4 dan Restore Original | Belum diuji fisik pada RC6. |
 
-Status tetap **pre-release**. Simpan backup unit Anda dan jangan jadikan paket ini satu-satunya jalur pemulihan.
+Paket ini berstatus **kandidat uji**: jangan dipasang sebagai satu-satunya jalur pemulihan, dan simpan
+backup unit Anda.
 
-SHA-256 ZIP **1b26766f9b18b3493c5d38a4ac467ece1749c532479e4545ed90cdb328f8569c**
+| Perangkat Anda | Pilihan dalam satu installer |
+|---|---|
+| Clova ON+ NL-S300KRL dengan firmware pabrik yang cocok | Fresh Install. Backup penuh, validasi identitas, perakitan lokal, wipe-first selektif dan ekstraksi langsung berjalan otomatis. Tidak perlu instal v1.0 atau v1.1. |
+| Clova Xiaozhi v1.1 atau v1.2 yang kompatibel | Update Firmware Tier 4. Pertahankan konfigurasi, aktivasi dan pairing. |
+| Sudah memakai v1.2.1 | Tidak perlu mengulang instalasi. |
+| Hanya ingin menambah, mengganti atau mencabut kunci SSH | Configure SSH Access lewat USB. Tanpa reflash dan tanpa mengubah Wi-Fi, aktivasi atau berkas lain. Sudah lulus pengujian fisik. |
+| Model berbeda atau pemeriksaan gagal | Hentikan proses dan simpan log yang sudah disamarkan. |
 
-## Tier 4 v1.2.1 — paket sebelumnya
-
-**Tier 4 | Prarilis Windows 10/11 x64 | Pembaruan saja**
-
-Paket untuk LINE Clova ON+ NL-S300KRL yang sudah memakai klien Xiaozhi v1.1 atau v1.2 yang kompatibel. Untuk firmware pabrik, berhenti di sini. Fresh Install tidak tersedia.
-
-[Unduh ZIP](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1/Clova-Xiaozhi-v1.2.1-Windows-x64-tier4.zip) | [SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1/Clova-Xiaozhi-v1.2.1-Windows-x64-tier4.zip.sha256) | [Panduan instalasi](INSTALL.md) | [FAQ](FAQ.md) | [Changelog](CHANGELOG.md)
-
-## Apa yang berubah
-
-Dewi membacakan kode aktivasi jika diperlukan. Tekan O untuk mendengarkan ulang. Installer memberi panduan saat USB gagal terdeteksi dan dapat menampilkan kode jika LAN serta SSH tersedia.
-
-Tier 4 menggunakan audio startup dan komponen sistem dari unit sendiri. Installer memverifikasi checkpoint dan hasil rekonstruksi sebelum mengganti klien serta metadata versi. Pengaturan Wi-Fi, pairing Bluetooth dan aktivasi yang sudah tersimpan dipertahankan.
-
-## Sebelum memulai
-
-1. Cocokkan checksum ZIP dan ekstrak ke folder baru. Gunakan paket ZIP di Assets. Arsip Source code tidak berisi aplikasi siap pakai.
-2. Ikuti [panduan](INSTALL.md) untuk Test RAM Boot Only dan Backup Original Saja sebelum Update Firmware.
-3. Jangan lanjut jika model, checksum, ECC atau basis klien bermasalah. Jangan membagikan folder backup.
-
-Uji offline lulus untuk kedua basis. Alur penuh Windows ke NAND pada paket publik ini belum diuji di perangkat fisik.
-
-
-SHA-256 ZIP **99a43e648bb950dc29fcc945ad3edf4aead2ec5a85c7e9bca4dd6304c7aa91a3**
-
-[Sumber installer untuk tag v1.2.1](https://github.com/bapul-droid/clova-genius/tree/v1.2.1) | [GitHub Release](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1)
-
-[Lihat foto dan spesifikasi speaker CLOVA ON+ (NL-S300KRL) di LG U+](https://www.lguplus.com/smart-home/device/IOT1000114)
-
-<table>
-  <tr>
-    <th>Speaker Clova ON+</th>
-    <th>Installer Windows v1.2.1</th>
-  </tr>
-  <tr>
-    <td align="center"><a href="docs/images/clova-on-plus.jpg"><img src="docs/images/clova-on-plus.jpg" alt="Speaker Clova ON+ dengan LED hijau" width="135"></a></td>
-    <td align="center"><a href="docs/images/windows-installer-v1.2.1.png"><img src="docs/images/windows-installer-v1.2.1.png" alt="Clova Xiaozhi Installer v1.2.1 menunggu perangkat dalam mode USB boot" width="180"></a></td>
-  </tr>
-</table>
-
-## Fitur Utama (Core Firmware — 100% Mandiri Tanpa Server Privat)
-
-- **Default Xiaozhi / Tenclass (`xiaozhi.me`)**: Setiap pengguna mengaktivasi perangkat dengan akun Xiaozhi masing-masing dan bebas mengonfigurasi **MCP Endpoint** sendiri di portal `xiaozhi.me`.
-- **Provisioning Wi-Fi lewat Captive Portal (v1.1)**: Tahan Mute lima detik membuka hotspot **`Clova-Setup-xxxx`** (tanpa sandi)  buka notifikasi masuk jaringan untuk mengakses portal. Portal juga bisa mengubah **Server OTA** dan **kata pemicu** tanpa mengetik ulang sandi Wi-Fi dan tanpa aktivasi ulang.
-- **Pilihan Kata Pemicu Alexa / Jarvis (v1.1)**: Dipilih dari portal **maupun** dari installer, memakai engine `microWakeWord` yang sudah ada di perangkat — tanpa flash ulang. Hanya **satu** model dimuat pada satu waktu; Alexa tetap menjadi bawaan.
-- **Suara Dewi (v1.1)**: Dewi memberi notifikasi lokal saat ponsel tersambung atau terputus dan saat mode diubah dengan tombol. Ditambah **chime startup + sapaan** *"Selamat datang. Perangkat siap digunakan."* dan 16 prompt portal berbahasa Indonesia.
-- **Percakapan Natural**: On-demand WebSocket (tanpa idle drop/beep berkala), sapaan awal (`greet.raw`) & penutup (`goodbye.raw`) tersinkron dengan volume utama, follow-up conversation, barge-in, dan audio arbitration ala speaker pintar.
-- **LED RGB & 4+1 Tombol Fisik**:
-  - `O` (tekan): Wake / barge-in; `O` (double-click): Stop media permanen + langsung listening.
-  - `+` / `-`: Volume naik / turun (sinkron untuk suara AI, media, dan Bluetooth).
-  - `Mute`: Bisukan mikrofon (LED merah); tahan 5 detik: buka portal Wi-Fi.
-  - `Bluetooth` (tahan 0.5 detik): Aktif/nonaktif mode **Bluetooth A2DP Speaker**.
-- **Bluetooth A2DP Speaker + Locked Warm Bass EQ**:
-  - LADSPA EQ in-process (`clova_bt_eq.so`) dengan preset terverifikasi:
-    - Low-Shelf `125 Hz`: `+9.5 dB`
-    - Kick-Punch `80 Hz`: `+3.8 dB`
-    - Treble `7.5 kHz`: `+1.8 dB`
-    - Makeup Gain: `+3.0 dB` + `45 Hz` subsonic HPF + `tanh` soft-limiter.
-- **Kontrol Suara Bawaan (On-Device MCP)**: Atur volume (`self.audio_speaker.set_volume` / `adjust_volume`), aktif/nonaktif Bluetooth (`self.bluetooth.set_mode`), kontrol media lokal, dan cek status perangkat.
-- **SSH Maintenance Opsional & Aman**: **Nonaktif secara default** (`S55dropbear` hanya aktif jika pengguna secara eksplisit mengaktifkannya beserta SSH public key sendiri).
-
-## Struktur pengembangan di main (terpisah dari snapshot installer)
-
-```text
-.
-├── core-firmware/             # Firmware publik Clova Xiaozhi Edition
-│   ├── client/                # Go voice client, on-device MCP, audio mixer, optional device plane
-│   ├── bluetooth/             # BlueZ/BlueALSA config, LADSPA EQ C plugin, HCI attach, clova-bt-ctl
-│   ├── kws/                   # microWakeWord Alexa wrapper & config
-│   ├── system/                # S99xiaozhi, S55dropbear (opt-in), clova-led, config templates
-│   └── builder/               # Builder public rootfs (DLP-verified) & Windows RNDIS RAM-boot initrd
-├── optional-integrations/     # Modul integrasi opsional (dipisahkan dari firmware publik)
-│   └── genius-v3/             # Contoh konfigurasi & bridge integrasi ekosistem Genius V3
-├── windows-installer/         # Native Windows 10/11 64-bit GUI Installer (.exe, Go murni)
-│   ├── cmd/installer/         # Entry point GUI/CLI + manifest UAC/ComCtl32/DPI
-│   ├── internal/usb/          # Native Windows winusb.dll + setupapi.dll (tanpa libusb/Python)
-│   ├── internal/ramboot/      # Amlogic AXG U-Boot uploader (256 KiB window, 16 KiB bulk, retry)
-│   ├── internal/netcfg/       # Auto-konfigurasi adapter RNDIS Windows
-│   ├── internal/sshflash/     # Native Go SSH: HW verify, mandatory backup, fresh/update/restore
-│   ├── internal/gui/          # Native Win32 64-bit GUI (progress bar, live log, auto USB detect)
-│   └── scripts/               # Reproducible cross-compile & manifest generator
-└── docs/                      # Audit MNIROY USB, panduan build, dan panduan recovery
-```
-
-## Dokumentasi & Lisensi
-
-- Audit kegagalan USB bulk transfer Windows MNIROY & solusinya: [`docs/MNIROY-WINDOWS-USB-AUDIT.md`](docs/MNIROY-WINDOWS-USB-AUDIT.md)
-- Panduan Build Firmware & Windows Installer `.exe`: [`docs/BUILD-WINDOWS-INSTALLER.md`](docs/BUILD-WINDOWS-INSTALLER.md)
-- Panduan Recovery & Restore Original Firmware: [`docs/RECOVERY-GUIDE.md`](docs/RECOVERY-GUIDE.md)
-- Integrasi Opsional Genius V3: [`optional-integrations/genius-v3/README.md`](optional-integrations/genius-v3/README.md)
-- Lisensi Komponen Pihak Ketiga: [`LICENSES.md`](LICENSES.md)
+Ekstrak ZIP ke folder baru. Aplikasi utama adalah ClovaXiaozhiInstaller.exe. Jangan campur paket lain. Simpan backup di folder lokal terpisah untuk setiap unit.
