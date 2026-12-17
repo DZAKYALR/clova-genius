@@ -2,6 +2,33 @@
 
 [Halaman resmi proyek & panduan unduhan](https://bapul-droid.github.io/clova-genius/)
 
+## Universal RC6 - prarilis komunitas
+
+**Windows 10/11 x64** untuk Clova ON+ NL-S300KRL (Amlogic A113X).
+
+**[Unduh installer RC6 (.zip)](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc6/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.zip)** | [Checksum SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc6/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.zip.sha256) | [Catatan rilis](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc6)
+
+[Panduan instalasi](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6/INSTALL.md) | [Akses SSH](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6/docs/SSH-GUIDE-ID.md) | [FAQ](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6/FAQ.md) | [Kode sumber](https://github.com/bapul-droid/clova-genius/tree/v1.2.1-universal-rc6)
+
+Satu paket untuk pengguna baru dan lama. Tidak perlu memasang versi sebelumnya. RC6 mengenali tata letak pabrik `split-usr` dan `merged-usr`, serta memeriksa kecocokan komponen dari backup unit sendiri.
+
+| Pengujian RC6 | Hasil |
+|---|---|
+| Fresh Install pada satu unit `1.1939.33` | Tester mengonfirmasi boot ulang, Wi-Fi, aktivasi, percakapan dan Bluetooth. |
+| Perakitan offline | Lulus untuk `1.1939.33`, `1.2019.62` dan `1.2040.70`. |
+| Regresi | 157 tes Go, 24 tes Windows dan 18 pemeriksaan tambahan lulus. |
+| Update Firmware Tier 4 dan Restore Original | Belum diuji secara fisik pada RC6. |
+
+**Sebelum memasang**, cocokkan checksum ZIP dan ekstrak ke folder baru. Label aplikasi tetap **RC6 LAB**. Simpan backup asli. Fresh Install mengganti sistem di `mtd1`. Jangan putuskan daya saat penulisan. Peringatan ECC saat membaca `mtd0` pada satu unit masih dalam evaluasi.
+
+SHA-256 ZIP RC6
+
+`5bfa4df6fec05ca30e6d71973ca1b2a9af433bdd721adfb606db620f56662fe2`
+
+<details>
+<summary>Arsip hasil uji RC5.4.1</summary>
+
+
 ## Universal RC5.4.1 — status uji komunitas
 
 **Prarilis untuk tester komunitas, bukan rilis stabil.** Windows 10/11 x64. [Unduh ZIP, SHA-256, panduan tester, dan formulir laporan](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc5.4.1).
@@ -21,6 +48,8 @@ Paket dibuat dari artefak beku `a09ec67` tanpa rebuild. Dari isi ZIP, hanya satu
 | Pengujian offline kedua revisi, `go vet` dan pemeriksaan Windows | **Lulus**: 144 lulus / 0 gagal; GUI 9/9, deteksi LAN 11/11, Windows 4/4, pemeriksaan live lulus. |
 | Fresh Install dan Restore, firmware pabrik `1.2019.62` | **Lulus offline; uji fisik menunggu tester komunitas**. |
 | Update Firmware Tier 4 pada Universal RC5.4.1 | **Lulus offline saja**; belum diuji ulang secara fisik pada paket ini. |
+
+</details>
 
 ## Universal RC2 — pre-release sebelumnya
 
