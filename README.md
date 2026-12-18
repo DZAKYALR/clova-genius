@@ -1,14 +1,33 @@
-# Clova Xiaozhi Edition v1.2.1 Universal RC6
+# Clova Xiaozhi Edition v1.2.1 Universal RC6.1
 
-[Unduh RC6 dan checksum](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc6) | [Halaman proyek](https://bapul-droid.github.io/clova-genius/)
+## Clova Xiaozhi v1.2.1 Universal RC6.1
 
-**Windows 10/11 x64 | Universal RC6 LAB | kandidat rilis**
+Prarilis Windows 10/11 x64 untuk Clova ON+ NL-S300KRL. Unduh ZIP Windows dan .sha256, lalu ekstrak ke folder baru. Label aplikasi adalah **Universal RC6.1 LAB (kandidat uji)**.
+
+### Cara melaporkan masalah
+
+1. Setelah proses berhenti, buka folder tempat ClovaXiaozhiInstaller.exe berada.
+2. Buka **log.txt** dan periksa sesi terakhir. Jika folder tidak dapat ditulis, lihat lokasi pada panel log aplikasi. Lokasi cadangan adalah `%LOCALAPPDATA%\ClovaXiaozhiInstaller\log.txt`.
+3. Kirim hanya log.txt kepada pengelola. Jangan sertakan backup, kunci, kode aktivasi atau tangkapan layar yang memuat identitas perangkat.
+
+Aplikasi mencatat waktu, versi, mode operasi, tahap, persentase, status dan kode kesalahan yang dikenali. Teks SSH mentah dan isian pengguna tidak disalin. Tidak ada pengiriman otomatis. Riwayat disambung antar sesi. Saat aplikasi dibuka kembali, log di atas 512 KiB diarsipkan. Berkas log.txt milik aplikasi lain tidak ditimpa.
+
+### Update Firmware
+
+Kode UPDATE-SPACE menunjukkan ruang kosong dan ambang dalam KiB. UPDATE-DF berarti kapasitas tidak terbaca. UPDATE-FILE dan UPDATE-LINK menandai masalah struktur. UPDATE-HASH menandai perbedaan klien dengan checkpoint. UPDATE-STALE menandai sisa direktori pembaruan. Pertahankan checkpoint dan jangan menghapus direktori secara manual.
+
+RC6.1 belum diuji secara fisik. Installer tetap dapat menulis NAND saat pemeriksaan lulus. Jangan menjalankan Update atau Fresh Install hanya untuk mendapatkan log. Log tidak mencakup kejadian sebelum versi ini digunakan. Pengguna yang sudah berhasil memakai RC6 tidak perlu memasang ulang firmware.
+
+
+[Unduh RC6.1 dan checksum](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc6.1) | [Halaman proyek](https://bapul-droid.github.io/clova-genius/)
+
+**Windows 10/11 x64 | Universal RC6.1 LAB | kandidat rilis**
 
 Satu installer untuk unit pabrik dan pengguna Xiaozhi. Periksa SHA256 ZIP sebelum ekstraksi. Simpan backup asli milik unit Anda di tempat terpisah.
 
 [Panduan instalasi dan pemulihan](INSTALL.md) | [SSH Windows, Linux dan Termux](SSH.md) | [Panduan SSH mode USB](docs/SSH-GUIDE-ID.md) | [Tutorial Facebook](docs/TUTORIAL-FACEBOOK-ID.md) | [FAQ](FAQ.md) | [Changelog](CHANGELOG.md)
 
-## Cakupan pengujian
+## Cakupan pengujian sebelumnya pada RC6
 
 Tiga hasil SSH dan monitoring di bawah berasal dari pengujian versi sebelumnya.
 

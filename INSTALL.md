@@ -1,4 +1,23 @@
-# Panduan Universal RC6 (kandidat uji)
+# Panduan Universal RC6.1 (kandidat uji)
+
+## Clova Xiaozhi v1.2.1 Universal RC6.1
+
+Prarilis Windows 10/11 x64 untuk Clova ON+ NL-S300KRL. Unduh ZIP Windows dan .sha256, lalu ekstrak ke folder baru. Label aplikasi adalah **Universal RC6.1 LAB (kandidat uji)**.
+
+### Cara melaporkan masalah
+
+1. Setelah proses berhenti, buka folder tempat ClovaXiaozhiInstaller.exe berada.
+2. Buka **log.txt** dan periksa sesi terakhir. Jika folder tidak dapat ditulis, lihat lokasi pada panel log aplikasi. Lokasi cadangan adalah `%LOCALAPPDATA%\ClovaXiaozhiInstaller\log.txt`.
+3. Kirim hanya log.txt kepada pengelola. Jangan sertakan backup, kunci, kode aktivasi atau tangkapan layar yang memuat identitas perangkat.
+
+Aplikasi mencatat waktu, versi, mode operasi, tahap, persentase, status dan kode kesalahan yang dikenali. Teks SSH mentah dan isian pengguna tidak disalin. Tidak ada pengiriman otomatis. Riwayat disambung antar sesi. Saat aplikasi dibuka kembali, log di atas 512 KiB diarsipkan. Berkas log.txt milik aplikasi lain tidak ditimpa.
+
+### Update Firmware
+
+Kode UPDATE-SPACE menunjukkan ruang kosong dan ambang dalam KiB. UPDATE-DF berarti kapasitas tidak terbaca. UPDATE-FILE dan UPDATE-LINK menandai masalah struktur. UPDATE-HASH menandai perbedaan klien dengan checkpoint. UPDATE-STALE menandai sisa direktori pembaruan. Pertahankan checkpoint dan jangan menghapus direktori secara manual.
+
+RC6.1 belum diuji secara fisik. Installer tetap dapat menulis NAND saat pemeriksaan lulus. Jangan menjalankan Update atau Fresh Install hanya untuk mendapatkan log. Log tidak mencakup kejadian sebelum versi ini digunakan. Pengguna yang sudah berhasil memakai RC6 tidak perlu memasang ulang firmware.
+
 
 Hanya untuk Clova ON+ NL-S300KRL Amlogic A113X. Fresh Install RC6 lulus pada satu unit dengan penanda 1.1939.33. Update Tier 4 dan Restore Original belum diuji secara fisik pada RC6.
 
@@ -9,13 +28,13 @@ Gunakan PC Windows 10/11 x64, hak administrator, kabel USB data, daya stabil, fo
 Simpan ZIP dan .sha256 berdampingan. Jalankan PowerShell di folder tersebut.
 
 ~~~powershell
-$zip = 'Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.zip'
+$zip = 'Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.1.zip'
 $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum berbeda. Hentikan.' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\ClovaUniversalRC6
+Expand-Archive -LiteralPath $zip -DestinationPath .\ClovaUniversalRC6.1
 ~~~
 
-Buka folder hasil ekstraksi. Jalankan ClovaXiaozhiInstaller.exe dan periksa label Universal RC6 LAB (kandidat uji).
+Buka folder hasil ekstraksi. Jalankan ClovaXiaozhiInstaller.exe dan periksa label Universal RC6.1 LAB (kandidat uji).
 
 ## USB dan RAM Boot
 

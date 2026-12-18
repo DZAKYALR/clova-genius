@@ -70,20 +70,38 @@ func checkpoint121(dir string) ([]byte, error) {
 	return old, nil
 }
 
+// Preserve the original 16 MiB floor and reserve at least 4 MiB beyond staged data.
+func updatePreflight121(hash string, clientBytes, releaseBytes int) string {
+	limit := (clientBytes+1023)/1024 + (releaseBytes+1023)/1024 + 4096
+	if limit < 16384 {
+		limit = 16384
+	}
+	return fmt.Sprintf(mount121, limit, limit, hash)
+}
+
 const mount121 = `
 set -e
+fail(){ echo "UPDATE-$1 $2" >&2; exit 1; }
 umount /mnt/sys 2>/dev/null || true
 ubidetach -m 1 2>/dev/null || true
-ubiattach -m 1
-mkdir -p /mnt/sys
-mount -t ubifs /dev/ubi0_0 /mnt/sys
-cd /mnt/sys
-for p in usr usr/local usr/local/bin etc usr/local/bin/clova-xiaozhi-v2 etc/clova-release; do test ! -L "$p"; done
-test -f etc/clova-release
-test -f usr/local/bin/clova-xiaozhi-v2
-test "$(df -k . | tail -1 | awk '{print $4}')" -gt 16384
-echo '%s  usr/local/bin/clova-xiaozhi-v2' | sha256sum -c -
-mkdir -m 700 .update121
+ubiattach -m 1 || fail ATTACH "Gagal menghubungkan UBI mtd1"
+mkdir -p /mnt/sys || fail DIR "Tidak dapat membuat titik mount"
+mount -t ubifs /dev/ubi0_0 /mnt/sys || fail MOUNT "Gagal memasang UBIFS"
+cd /mnt/sys || fail CD "Tidak dapat masuk ke volume"
+for p in usr usr/local usr/local/bin etc usr/local/bin/clova-xiaozhi-v2 etc/clova-release; do
+ test ! -L "$p" || fail LINK "Tautan tidak diizinkan: $p"
+done
+for p in etc/clova-release usr/local/bin/clova-xiaozhi-v2; do
+ test -f "$p" || fail FILE "Berkas hilang atau bukan berkas biasa: $p"
+done
+report=$(df -k .) || fail DF "Gagal membaca kapasitas UBIFS"
+free=$(echo "$report" | awk 'END {if (NF>=5 && $(NF-1) ~ /^[0-9]+%%$/) print $(NF-2)}') || fail DF "Gagal membaca hasil df"
+case "$free" in ''|*[!0-9]*) fail DF "Format kapasitas UBIFS tidak dikenali";; esac
+test "$free" -gt %d || fail SPACE "Tersedia $free KiB pada mtd1. Perlu lebih dari %d KiB. Update dihentikan sebelum penggantian berkas."
+echo "UPDATE-CAPACITY tersedia=$free KiB"
+echo '%s  usr/local/bin/clova-xiaozhi-v2' | sha256sum -c - || fail HASH "Klien aktif berbeda dari checkpoint"
+if test -e .update121 || test -L .update121; then fail STALE "Direktori .update121 sudah ada. Pertahankan checkpoint dan periksa sesi sebelumnya."; fi
+mkdir -m 700 .update121 || fail STAGE "Gagal membuat direktori kerja"
 `
 const commit121 = `
 set -e
@@ -133,8 +151,16 @@ func (c *Client) UpdateFirmware(path string, cp *BackupReceipt, vendor bool, pro
 			_, _ = c.Run("sync; umount /mnt/sys && ubidetach -m 1")
 		}
 	}()
-	if _, e = c.Run(fmt.Sprintf(mount121, digest121(old))); e != nil {
-		return e
+	out, err := c.Run(updatePreflight121(digest121(old), len(b), len(r)))
+	if err != nil {
+		return fmt.Errorf("pemeriksaan awal Update Firmware: %w", err)
+	}
+	if logFn != nil {
+		for _, line := range strings.Split(out, "\n") {
+			if strings.HasPrefix(line, "UPDATE-CAPACITY ") {
+				logFn(line)
+			}
+		}
 	}
 	cleanup := func() error {
 		_, err := c.Run("cd /mnt/sys/.update121 && rm -f client release && cd .. && rmdir .update121")

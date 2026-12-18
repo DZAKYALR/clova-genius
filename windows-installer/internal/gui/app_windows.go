@@ -246,21 +246,21 @@ type openFileNameW struct {
 }
 
 type uiEvent struct {
-	logLine    string
-	hasProg    bool
-	progStage  string
-	progPct    int
-	progDetail string
-	phase      orchestrator.Phase
-	setLANIP   string
-	setActCode string
-	setActStat string
-	setProg    string
-	infoTitle  string
-	infoBody   string
-	hasDone    bool
-	quietDone  bool
-	doneErr    error
+	logLine      string
+	hasProg      bool
+	progStage    string
+	progPct      int
+	progDetail   string
+	phase        orchestrator.Phase
+	setLANIP     string
+	setActCode   string
+	setActStat   string
+	setProg      string
+	infoTitle    string
+	infoBody     string
+	hasDone      bool
+	quietDone    bool
+	doneErr      error
 	doneMode     orchestrator.OperationMode
 	doneMAC      string
 	doneIdentity string
@@ -270,6 +270,7 @@ type uiEvent struct {
 }
 
 type installerUI struct {
+	report  *supportReport
 	baseDir string
 	hwnd    uintptr
 	hInst   uintptr
@@ -349,7 +350,10 @@ func RunGUI(baseDir string) error {
 	hInst, _, _ := procGetModuleHandleW.Call(0)
 	hCursor, _, _ := procLoadCursorW.Call(0, idcArrow)
 
+	report := newReport()
+	defer report.close()
 	ui := &installerUI{
+		report:  report,
 		baseDir: baseDir,
 		hInst:   hInst,
 	}
@@ -560,6 +564,7 @@ func (ui *installerUI) createControls() {
 	ui.edtLog = ui.addCtrl(wsExClientEdge, "EDIT", "", esMultiline|esAutoVScroll|esReadOnly|wsVScroll|wsBorder, 16, 714, 762, 170, 0, ui.hMono)
 
 	ui.appendLogLocal("Selamat datang di " + edition.Name + " Windows 64-bit Installer.")
+	ui.appendLogLocal(ui.report.hint())
 	ui.appendLogLocal("Catatan Penting:")
 	ui.appendLogLocal("  1) Gunakan kabel USB-A ke micro-USB/USB-C (hindari kabel USB C-to-C langsung).")
 	ui.appendLogLocal("  2) Masuk mode U-Boot: cabut power Clova, tahan tombol Mute/Action saat mencolok USB ke PC.")
@@ -606,6 +611,7 @@ func (ui *installerUI) refreshSSHEnable() {
 }
 
 func (ui *installerUI) appendLogLocal(line string) {
+	ui.report.event(line)
 	ts := time.Now().Format("15:04:05")
 	msg := fmt.Sprintf("[%s] %s\r\n", ts, line)
 	n, _, _ := procGetWindowTextLengthW.Call(ui.edtLog)
@@ -669,11 +675,14 @@ func (ui *installerUI) flushEvents() {
 				uintptr(unsafe.Pointer(u16(ev.infoTitle))), mbOK|mbIconInfo)
 		}
 		if ev.hasProg {
+			ui.report.progress(ev.progStage, ev.progPct)
 			procSendMessageW.Call(ui.progBar, pbmSetPos, uintptr(ev.progPct), 0)
 			txt := fmt.Sprintf("[%s] %d%% — %s", ev.progStage, ev.progPct, ev.progDetail)
 			procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16(txt))))
 		}
 		if ev.hasDone {
+			ui.report.done(ev.doneErr)
+			ui.appendLogLocal(ui.report.hint())
 			ui.setRunning(false)
 			ui.hideCapturePopup()
 			ui.mu.Lock()
@@ -737,7 +746,7 @@ func (ui *installerUI) flushEvents() {
 			case ev.doneErr != nil:
 				ui.appendLogLocal("ERROR: " + ev.doneErr.Error())
 				procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16("Gagal — lihat detail pada log instalasi."))))
-				procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(ev.doneErr.Error()))),
+				procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(ev.doneErr.Error()+"\n\n"+ui.report.hint()))),
 					uintptr(unsafe.Pointer(u16("Proses Gagal"))), mbOK|mbIconError)
 			case !ev.quietDone:
 				ui.showSuccessDialog(ev)
@@ -1027,6 +1036,7 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 	ui.setRunning(true)
 	procSendMessageW.Call(ui.progBar, pbmSetPos, 0, 0)
 	ui.appendLogLocal("========================================")
+	ui.report.start(mode)
 	ui.appendLogLocal("Memulai proses " + edition.Name + "...")
 	ui.appendLogLocal("[USB] Target operasi NAND adalah perangkat USB RNDIS (192.168.77.1), terpisah dari deteksi LAN.")
 	ui.appendLogLocal("[INIT] Folder Backup / Restore aktif: " + opts.BackupDir)

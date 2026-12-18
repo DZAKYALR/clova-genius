@@ -6,7 +6,7 @@ import (
 )
 
 func TestEditionNameMatchesPackage(t *testing.T) {
-	if !strings.Contains(Name, "Universal RC6 LAB") {
+	if !strings.Contains(Name, "Universal RC6.1 LAB") {
 		t.Fatalf("display name does not name this release: %q", Name)
 	}
 	if !strings.Contains(Name, Version) {
