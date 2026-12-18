@@ -4,7 +4,7 @@ Prarilis untuk Windows 10/11 x64 dan LINE Clova ON+ NL-S300KRL. **Rilis stabil t
 
 Jika perangkat sudah bekerja dengan baik, tidak perlu memasang ulang hanya untuk mencoba kandidat ini.
 
-1. Unduh ZIP `Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC7.2-LAB.zip` dan file `.sha256` dari bagian **Assets** pada halaman prarilis RC7. Cocokkan SHA-256 sebelum mengekstrak seluruh isi paket ke folder baru.
+1. Unduh ZIP `Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC7.2-LAB.zip` dan file `.sha256` dari bagian **Assets** pada halaman prarilis `v1.2.1-universal-rc7.2`. Cocokkan SHA-256 sebelum mengekstrak seluruh isi paket ke folder baru.
 2. Cabut adaptor daya. Saat installer menunggu U-Boot, colok kabel USB data langsung ke PC tanpa menahan Mute/Action. Jika teks historis dalam paket berbeda, ikuti petunjuk ini.
 3. Jalankan **Test RAM Boot Only** terlebih dahulu. Mode ini tidak menulis NAND.
 4. Gunakan **Update Firmware** untuk memperbarui instalasi Clova Genius yang kompatibel sambil mempertahankan konfigurasi. RC7.2 menambahkan validasi pra-update atas kelengkapan pustaka `opt/mww/lib/*`, bit eksekusi microWakeWord/supervisor, serta keabsahan konfigurasi wake word tanpa memutus kompatibilitas v1.0.
