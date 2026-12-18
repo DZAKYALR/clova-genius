@@ -7,6 +7,7 @@ Tidak. Tier 4 memakai komponen yang sudah ada di unit sendiri. Paket tidak memua
 Nomor versi saja tidak cukup. Installer mencocokkan SHA-256 klien, berkas pendukung di checkpoint dan hasil rekonstruksi. Versi modifikasi, berkas hilang atau ruang kosong sistem 16 MiB atau kurang dapat menghentikan proses. Jangan mengedit manifest, menghapus berkas sistem atau meminjam backup unit lain.
 
 **Tidak terdeteksi setelah 120 detik?**  
+Lihat [urutan USB boot tanpa menahan tombol](docs/USB-BOOT-ID.md).
 Dengan adaptor daya Clova tercabut, lepas dan colokkan kembali kabel USB **data** langsung ke port USB-A PC saat installer menunggu U-Boot. Tidak perlu menahan Mute/Action. Coba kabel data atau port lain bila belum muncul. Jika Windows mendeteksi ID `1B8E:C003` tetapi installer belum siap, periksa driver WinUSB. Setelah boot RAM, Windows beralih ke adaptor jaringan RNDIS. Jika RNDIS belum muncul, periksa Device Manager. Jangan memasang WinUSB pada adaptor jaringan. Jika nama perangkat Clova tidak muncul di Zadig, ikuti [instalasi manual WinUSB](#instalasi-manual-driver-winusb-clova-di-windows) di bawah.
 
 **RAM Boot sukses tetapi muncul ECC?**  

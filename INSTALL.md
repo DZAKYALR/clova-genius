@@ -17,6 +17,8 @@ Gunakan folder baru. Jangan campur isi paket lain. Buka folder hasil ekstraksi, 
 
 ## 2. Sambungkan satu unit
 
+Lihat juga [petunjuk masuk USB boot](docs/USB-BOOT-ID.md).
+
 1. Sambungkan satu Clova saja. Cabut adaptor daya Clova, lalu colokkan kabel USB **data** langsung ke port USB-A PC. Tidak perlu menahan Mute/Action atau menyambungkan adaptor daya kembali.
 2. Jika WinUSB belum tersedia, buka Install Driver USB. Di Zadig pilih Options > List All Devices, lalu GX-CHIP atau WorldCup Device. **Pastikan VID 1B8E dan PID C003** sebelum memilih WinUSB dan Install/Replace Driver. Jika ID berbeda, batalkan. Jangan mengganti driver RNDIS.
 3. Pilih **Test RAM Boot Only** dan mulai. Jika installer masih menunggu U-Boot, cabut lalu colokkan kembali kabel USB data saat diminta. Tunggu pemeriksaan WinUSB, RNDIS, SSH, model serta NAND. RAM Boot sukses belum menjamin NAND sehat. Jika ada kesalahan ECC yang belum dijelaskan atau identitas berbeda, berhenti.

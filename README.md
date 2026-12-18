@@ -2,13 +2,15 @@
 
 [Halaman resmi proyek & panduan unduhan](https://bapul-droid.github.io/clova-genius/)
 
+> **Masuk U-Boot: cabut adaptor, colok kabel USB data, tanpa menahan Mute/Action.** Ikuti [petunjuk USB boot](docs/USB-BOOT-ID.md) jika teks dalam ZIP atau installer berbeda.
+
 ## Universal RC6.1 - prarilis komunitas
 
 **Windows 10/11 x64** untuk Clova ON+ NL-S300KRL (Amlogic A113X).
 
 **[Unduh installer RC6.1 (.zip)](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc6.1/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.1.zip)** | [Checksum SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc6.1/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.1.zip.sha256) | [Catatan rilis](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc6.1)
 
-[Panduan instalasi](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6.1/INSTALL.md) | [Panduan SSH](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6.1/docs/SSH-GUIDE-ID.md) | [FAQ](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6.1/FAQ.md)
+[Panduan instalasi](docs/INSTALL-RC6.1.md) | [Panduan SSH](docs/SSH-GUIDE-ID.md) | [FAQ](FAQ.md)
 
 **Log otomatis.** Jika proses gagal, kirim hanya **log.txt** di samping EXE. Bila folder tidak bisa ditulis, lihat lokasi cadangan di panel log. Jangan kirim backup, token atau kunci SSH.
 
@@ -27,7 +29,7 @@ SHA-256 ZIP RC6.1
 
 **[Unduh installer RC6 (.zip)](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc6/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.zip)** | [Checksum SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc6/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.zip.sha256) | [Catatan rilis](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc6)
 
-[Panduan instalasi](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6/INSTALL.md) | [Akses SSH](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6/docs/SSH-GUIDE-ID.md) | [FAQ](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6/FAQ.md) | [Kode sumber](https://github.com/bapul-droid/clova-genius/tree/v1.2.1-universal-rc6)
+[Panduan instalasi](docs/INSTALL-RC6.md) | [Akses SSH](docs/SSH-GUIDE-ID.md) | [FAQ](FAQ.md) | [Kode sumber](https://github.com/bapul-droid/clova-genius/tree/v1.2.1-universal-rc6)
 
 Satu paket untuk pengguna baru dan lama. Tidak perlu memasang versi sebelumnya. RC6 mengenali tata letak pabrik `split-usr` dan `merged-usr`, serta memeriksa kecocokan komponen dari backup unit sendiri.
 
@@ -76,7 +78,7 @@ Paket dibuat dari artefak beku `a09ec67` tanpa rebuild. Dari isi ZIP, hanya satu
 
 **Windows 10/11 x64 | Fresh Install, Update Firmware, Configure SSH Access**
 
-[Unduh ZIP Universal RC2](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-rc2/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip) | [SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-rc2/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip.sha256) | [Panduan instalasi](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/INSTALL.md) | [Panduan SSH mode USB](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/docs/SSH-GUIDE-ID.md) | [FAQ](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/FAQ.md) | [Changelog](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/CHANGELOG.md) | [GitHub Release](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-rc2)
+[Unduh ZIP Universal RC2](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-rc2/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip) | [SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-rc2/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC2.zip.sha256) | [Petunjuk USB boot yang berlaku](docs/USB-BOOT-ID.md) | [Panduan SSH mode USB](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/docs/SSH-GUIDE-ID.md) | [FAQ](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/FAQ.md) | [Changelog](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-rc2/CHANGELOG.md) | [GitHub Release](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-rc2)
 
 Mode baru: **Configure SSH Access** menambah, mengganti atau mencabut kunci SSH lewat kabel USB, tanpa reflash dan tanpa mengubah Wi-Fi maupun aktivasi. Satu paket melayani firmware pabrik yang kompatibel (Fresh Install) dan Xiaozhi v1.1/v1.2 (Update Firmware).
 
@@ -135,7 +137,7 @@ SHA-256 ZIP **99a43e648bb950dc29fcc945ad3edf4aead2ec5a85c7e9bca4dd6304c7aa91a3**
 ## Fitur Utama (Core Firmware — 100% Mandiri Tanpa Server Privat)
 
 - **Default Xiaozhi / Tenclass (`xiaozhi.me`)**: Setiap pengguna mengaktivasi perangkat dengan akun Xiaozhi masing-masing dan bebas mengonfigurasi **MCP Endpoint** sendiri di portal `xiaozhi.me`.
-- **Provisioning Wi-Fi lewat Captive Portal (v1.1)**: Tahan Mute lima detik membuka hotspot **`Clova-Setup-xxxx`** (tanpa sandi)  buka notifikasi masuk jaringan untuk mengakses portal. Portal juga bisa mengubah **Server OTA** dan **kata pemicu** tanpa mengetik ulang sandi Wi-Fi dan tanpa aktivasi ulang.
+- **Provisioning Wi-Fi lewat Captive Portal (v1.1)**: Tahan Mute lima detik membuka hotspot **`Clova-Setup-xxxx`** (tanpa sandi). Buka notifikasi masuk jaringan untuk mengakses portal. Portal juga bisa mengubah **Server OTA** dan **kata pemicu** tanpa mengetik ulang sandi Wi-Fi dan tanpa aktivasi ulang.
 - **Pilihan Kata Pemicu Alexa / Jarvis (v1.1)**: Dipilih dari portal **maupun** dari installer, memakai engine `microWakeWord` yang sudah ada di perangkat — tanpa flash ulang. Hanya **satu** model dimuat pada satu waktu; Alexa tetap menjadi bawaan.
 - **Suara Dewi (v1.1)**: Dewi memberi notifikasi lokal saat ponsel tersambung atau terputus dan saat mode diubah dengan tombol. Ditambah **chime startup + sapaan** *"Selamat datang. Perangkat siap digunakan."* dan 16 prompt portal berbahasa Indonesia.
 - **Percakapan Natural**: On-demand WebSocket (tanpa idle drop/beep berkala), sapaan awal (`greet.raw`) & penutup (`goodbye.raw`) tersinkron dengan volume utama, follow-up conversation, barge-in, dan audio arbitration ala speaker pintar.

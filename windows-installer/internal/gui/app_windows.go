@@ -463,7 +463,7 @@ func (ui *installerUI) createControls() {
 	ui.appendLogLocal("Selamat datang di Clova Xiaozhi Edition v1.0 Windows 64-bit Installer.")
 	ui.appendLogLocal("Catatan Penting:")
 	ui.appendLogLocal("  1) Gunakan kabel USB-A ke micro-USB/USB-C (hindari kabel USB C-to-C langsung).")
-	ui.appendLogLocal("  2) Masuk mode U-Boot: cabut power Clova, tahan tombol Mute/Action saat mencolok USB ke PC.")
+	ui.appendLogLocal("  2) Masuk mode U-Boot: cabut power Clova, colok kabel USB data langsung ke PC tanpa menekan tombol.")
 	ui.appendLogLocal("  3) Jika driver WinUSB belum terpasang pada 1B8E:C003, klik 'Install Driver USB (WinUSB)'.")
 	ui.appendLogLocal("  4) Bootloader & partisi mtd0/mtd2/mtd3 TIDAK PERNAH disentuh; hanya partisi mtd1 ('system').")
 }
