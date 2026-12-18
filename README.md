@@ -2,6 +2,25 @@
 
 [Halaman resmi proyek & panduan unduhan](https://bapul-droid.github.io/clova-genius/)
 
+## Universal RC6.1 - prarilis komunitas
+
+**Windows 10/11 x64** untuk Clova ON+ NL-S300KRL (Amlogic A113X).
+
+**[Unduh installer RC6.1 (.zip)](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc6.1/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.1.zip)** | [Checksum SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc6.1/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC6.1.zip.sha256) | [Catatan rilis](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc6.1)
+
+[Panduan instalasi](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6.1/INSTALL.md) | [Panduan SSH](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6.1/docs/SSH-GUIDE-ID.md) | [FAQ](https://github.com/bapul-droid/clova-genius/blob/v1.2.1-universal-rc6.1/FAQ.md)
+
+**Log otomatis.** Jika proses gagal, kirim hanya **log.txt** di samping EXE. Bila folder tidak bisa ditulis, lihat lokasi cadangan di panel log. Jangan kirim backup, token atau kunci SSH.
+
+Update Firmware kini menampilkan kode tahap kegagalan dan informasi kapasitas saat ruang tidak cukup. RC6.1 lulus tes offline dan belum diuji fisik. Jika RC6 sudah berfungsi, tidak perlu memasang ulang. Jangan melakukan flashing hanya untuk membuat log.
+
+SHA-256 ZIP RC6.1
+
+    add300acfc7ba87b9fa190bc49651232a0ab15198e897007c194142fd1a34182
+
+<details>
+<summary>RC6 sebelumnya dan hasil uji fisik</summary>
+
 ## Universal RC6 - prarilis komunitas
 
 **Windows 10/11 x64** untuk Clova ON+ NL-S300KRL (Amlogic A113X).
@@ -24,6 +43,8 @@ Satu paket untuk pengguna baru dan lama. Tidak perlu memasang versi sebelumnya. 
 SHA-256 ZIP RC6
 
 `5bfa4df6fec05ca30e6d71973ca1b2a9af433bdd721adfb606db620f56662fe2`
+
+</details>
 
 <details>
 <summary>Arsip hasil uji RC5.4.1</summary>
