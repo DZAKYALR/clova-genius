@@ -50,8 +50,8 @@ func TestRC54IdentityBoundDeviceMemoryAndUnitSwitch(t *testing.T) {
 }
 
 func TestRC54PhysicalAdapterFilteringNoHardcodedSubnet(t *testing.T) {
-	physMAC, _ := net.ParseMAC("18:c0:4d:00:00:4f")
-	wifiMAC, _ := net.ParseMAC("a4:5e:60:00:00:33")
+	physMAC, _ := net.ParseMAC("18:c0:4d:c0:fe:4f")
+	wifiMAC, _ := net.ParseMAC("a4:5e:60:11:22:33")
 	wslMAC, _ := net.ParseMAC("00:15:5d:c6:67:e0")
 	vmMAC, _ := net.ParseMAC("00:50:56:aa:bb:cc")
 	rndisMAC, _ := net.ParseMAC("02:aa:bb:cc:dd:ee")
@@ -83,7 +83,7 @@ func TestRC54PhysicalAdapterFilteringNoHardcodedSubnet(t *testing.T) {
 }
 
 func TestRC54SeparatedLANSSHActivationStatus(t *testing.T) {
-	closedSSH := DiscoveredHost{IP: "10.20.30.40", MAC: "2a:3b:4c:00:00:7f", IsClova: true, SSHOpen: false}
+	closedSSH := DiscoveredHost{IP: "10.20.30.40", MAC: "2a:3b:4c:5d:6e:7f", IsClova: true, SSHOpen: false}
 	repClosed := SummarizeLANHost(closedSSH, "perangkat target USB")
 	if !repClosed.LANFound || repClosed.SSHAvailable {
 		t.Fatalf("closed SSH must still report LANFound=true, SSHAvailable=false: %+v", repClosed)
@@ -115,7 +115,7 @@ func TestRC54IPChangeUnitSwitchAndClosedSSH(t *testing.T) {
 	}()
 
 	const clova1MAC = "c0:84:7d:00:00:01"
-	const clova2MAC = "2a:3b:4c:00:00:7f" // Non-hardcoded OUI
+	const clova2MAC = "2a:3b:4c:5d:6e:7f" // Non-hardcoded OUI
 
 	// Phase 1: Clova #1 on 10.50.0.30 (SSH open), Clova #2 on 10.50.0.31 (SSH closed).
 	localLANPrefixesFunc = func() []string { return []string{"10.50.0."} }

@@ -100,3 +100,14 @@ func TestGUIStatusCheckUsesKnownLANHostAndPreSSHGuard(t *testing.T) {
 	assertContains(t, s, "ui.knownLANHost = KnownLANHost{}",
 		"starting a new USB job must clear stale LAN host cache")
 }
+
+func TestGUIHandlesAlreadyUpToDateWithoutErrorOrReboot(t *testing.T) {
+	s := guiSource(t)
+	assertContains(t, s, "case errors.Is(ev.doneErr, sshflash.ErrAlreadyUpToDate):",
+		"GUI must handle ErrAlreadyUpToDate separately before the generic error popup")
+	assertContains(t, s, "Update Firmware - Sudah Terbaru",
+		"GUI already-up-to-date dialog must use clean ASCII hyphen and informative title")
+	if strings.Contains(s, "Update Firmware ? Sudah Terbaru") || strings.Contains(s, "Klien sudah terbaru ?") {
+		t.Fatal("GUI still contains broken '?' placeholder in ErrAlreadyUpToDate message")
+	}
+}

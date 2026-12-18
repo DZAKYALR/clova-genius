@@ -3,6 +3,7 @@ package gui
 import (
 	"clova-xiaozhi-installer/internal/edition"
 	"clova-xiaozhi-installer/internal/orchestrator"
+	"clova-xiaozhi-installer/internal/sshflash"
 	"context"
 	"errors"
 	"fmt"
@@ -129,20 +130,42 @@ func (r *supportReport) progress(stage string, pct int) {
 	r.record(fmt.Sprintf("TAHAP %s %d%%", stage, pct))
 }
 
-var spaceRE = regexp.MustCompile("UPDATE-SPACE Tersedia ([0-9]{1,6}) KiB pada mtd1[.] Perlu lebih dari ([0-9]{1,6}) KiB")
+var (
+	spaceRE     = regexp.MustCompile(`UPDATE-SPACE Tersedia ([0-9]{1,7}) KiB pada mtd1[.] Perlu lebih dari ([0-9]{1,7}) KiB`)
+	postSpaceRE = regexp.MustCompile(`UPDATE-POSTSPACE Sisa ([0-9]{1,7}) KiB pada mtd1 setelah staging[.] Perlu lebih dari ([0-9]{1,7}) KiB`)
+	capacityRE  = regexp.MustCompile(`UPDATE-CAPACITY tersedia=([0-9]{1,6}) KiB perlu_awal=([0-9]{1,6}) KiB sisa_komit_min=([0-9]{1,6}) KiB staged=([0-9]{1,6}) KiB meta=([0-9]{1,6}) KiB overhead=([0-9]{1,6}) KiB gc=([0-9]{1,6}) KiB leb=([0-9]{1,4}) KiB`)
+	postCapRE   = regexp.MustCompile(`UPDATE-POSTCAPACITY tersedia=([0-9]{1,6}) KiB sisa_komit_min=([0-9]{1,6}) KiB`)
+)
 
 func reason(msg string) string {
 	if m := spaceRE.FindStringSubmatch(msg); m != nil {
 		return "UPDATE-SPACE tersedia=" + m[1] + " KiB batas=" + m[2] + " KiB"
 	}
-	for _, code := range strings.Fields("SPACE DF LINK FILE HASH STALE ATTACH DIR MOUNT CD STAGE") {
-		if strings.Contains(msg, "UPDATE-"+code+" ") {
+	if m := postSpaceRE.FindStringSubmatch(msg); m != nil {
+		return "UPDATE-POSTSPACE sisa=" + m[1] + " KiB batas=" + m[2] + " KiB"
+	}
+	if m := capacityRE.FindStringSubmatch(msg); m != nil {
+		return fmt.Sprintf("UPDATE-CAPACITY tersedia=%s KiB perlu_awal=%s KiB sisa_komit_min=%s KiB staged=%s KiB meta=%s KiB overhead=%s KiB gc=%s KiB leb=%s KiB", m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8])
+	}
+	if m := postCapRE.FindStringSubmatch(msg); m != nil {
+		return fmt.Sprintf("UPDATE-POSTCAPACITY tersedia=%s KiB sisa_komit_min=%s KiB", m[1], m[2])
+	}
+	for _, code := range strings.Fields("SPACE POSTSPACE CAPACITY POSTCAPACITY WRITE ROLLBACK COMMIT SYNC CLEANUP UNMOUNT UPTODATE CHECKPOINT METADATA DF LINK FILE HASH STALE ATTACH DIR MOUNT CD STAGE") {
+		if strings.Contains(msg, "UPDATE-"+code+" ") || strings.HasSuffix(msg, "UPDATE-"+code) {
 			return "UPDATE-" + code
 		}
 	}
 	s := strings.ToLower(msg)
 	for _, p := range [][2]string{
-		{"basis klien", "BASIS-KLIEN"}, {"syarat tier 4", "CHECKPOINT-TIER4"}, {"struktur pabrik", "STRUKTUR-PABRIK"}, {"konflik sumber", "KONFLIK-SUMBER"}, {"glibc", "ABI"}, {"vermagic", "MODUL-KERNEL"}, {"ecc", "ECC"}, {"sha256", "SHA256"}, {"no space left", "DISK-PENUH"}, {"permission denied", "IZIN"}, {"timeout", "TIMEOUT"}, {"eof", "EOF"}, {"ssh gagal (exit=1,", "SSH-EXIT-1"}, {"ssh", "SSH"}, {"rndis", "RNDIS"}, {"usb", "USB"}, {"backup", "BACKUP"}, {"checkpoint", "CHECKPOINT"}, {"wi-fi", "WIFI"}, {"lan", "LAN"}} {
+		{"codec mp3", "CODEC"}, {"decoder audio", "CODEC"}, {"hasil dekode", "CODEC"}, {"hasil audio", "CODEC"}, {"format audio windows", "CODEC"}, {"audio boot unit", "CODEC"},
+		{"target tidak diizinkan", "TARGET"}, {"termasuk target", "TARGET"}, {"sha256 klien tidak cocok", "TARGET"}, {"sha256 klien target", "TARGET"},
+		{"client-v1.2.1.delta", "DELTA"}, {"sha256 delta", "DELTA"}, {"delta salah", "DELTA"},
+		{"basis klien", "BASIS-KLIEN"}, {"fragmen audio", "BASIS-KLIEN"},
+		{"fresh121.gz", "PAKET-FRESH"}, {"aset .welcome", "PAKET-FRESH"}, {"metadata tidak valid", "METADATA"},
+		{"syarat tier 4", "CHECKPOINT-TIER4"}, {"duplikat klien", "CHECKPOINT"}, {"struktur pabrik", "STRUKTUR-PABRIK"}, {"konflik sumber", "KONFLIK-SUMBER"},
+		{"kapasitas ubifs", "KAPASITAS"},
+		{"glibc", "ABI"}, {"vermagic", "MODUL-KERNEL"}, {"ecc", "ECC"}, {"sha256", "SHA256"}, {"no space left", "DISK-PENUH"}, {"permission denied", "IZIN"}, {"timeout", "TIMEOUT"}, {"eof", "EOF"}, {"ssh gagal (exit=1,", "SSH-EXIT-1"}, {"ssh", "SSH"}, {"rndis", "RNDIS"}, {"usb", "USB"}, {"backup", "BACKUP"}, {"checkpoint", "CHECKPOINT"}, {"wi-fi", "WIFI"}, {"lan", "LAN"},
+	} {
 		if strings.Contains(s, p[0]) {
 			return p[1]
 		}
@@ -151,6 +174,20 @@ func reason(msg string) string {
 }
 func (r *supportReport) event(s string) {
 	switch {
+	case strings.HasPrefix(s, "UPDATE-CAPACITY "):
+		if m := capacityRE.FindStringSubmatch(s); m != nil {
+			r.record(fmt.Sprintf("UPDATE-CAPACITY tersedia=%s KiB perlu_awal=%s KiB sisa_komit_min=%s KiB staged=%s KiB meta=%s KiB overhead=%s KiB gc=%s KiB leb=%s KiB", m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]))
+		} else {
+			r.record("UPDATE-CAPACITY")
+		}
+	case strings.HasPrefix(s, "UPDATE-POSTCAPACITY "):
+		if m := postCapRE.FindStringSubmatch(s); m != nil {
+			r.record(fmt.Sprintf("UPDATE-POSTCAPACITY tersedia=%s KiB sisa_komit_min=%s KiB", m[1], m[2]))
+		} else {
+			r.record("UPDATE-POSTCAPACITY")
+		}
+	case strings.Contains(s, "UPDATE-UPTODATE"):
+		r.record("UPDATE-UPTODATE")
 	case strings.HasPrefix(s, "[CHECKPOINT]"):
 		r.record("CHECKPOINT")
 	case strings.HasPrefix(s, "[LAN] Memulai"):
@@ -173,6 +210,8 @@ func (r *supportReport) done(err error) {
 	switch {
 	case errors.Is(err, context.Canceled):
 		r.record("BATAL")
+	case errors.Is(err, sshflash.ErrAlreadyUpToDate):
+		r.record("UPDATE-UPTODATE")
 	case err != nil:
 		r.record("GAGAL " + reason(err.Error()))
 	default:

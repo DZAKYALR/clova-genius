@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -258,6 +259,9 @@ func firmwareArtifacts(fwDir string, mode OperationMode) (required []string, roo
 	} else if _, e := os.Stat(filepath.Join(fwDir, "client-v1.2.1.delta")); mode == ModeUpdateKeepConfig && e == nil {
 		rootfsPath = filepath.Join(fwDir, "client-v1.2.1.delta")
 		required = append(required, filepath.Base(rootfsPath), "clova-release")
+		if st, fe := os.Stat(filepath.Join(fwDir, "fresh121.gz")); fe == nil && st.Mode().IsRegular() {
+			required = append(required, "fresh121.gz")
+		}
 	} else if modeNeedsRootfs(mode) {
 		rootfsPath, err = findRootfs(fwDir)
 		if err != nil {
@@ -338,13 +342,10 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 		if strings.TrimSpace(opts.BackupDir) == "" {
 			return fmt.Errorf("pilih folder backup")
 		}
-		if sshflash.HasReusableStockBackupCandidate(opts.BackupDir) {
-			cb.log("[INIT] Ditemukan kandidat backup lengkap firmware pabrik terverifikasi di folder backup (identitas mtd2 akan dicocokkan setelah terhubung ke unit USB).")
-		} else {
-			if err := sshflash.CheckDiskSpaceFunc(opts.BackupDir, sshflash.MinFullNANDBackupBytes); err != nil {
-				return err
-			}
+		if err := sshflash.CheckDiskSpaceFunc(opts.BackupDir, sshflash.MinFullNANDBackupBytes); err != nil {
+			return err
 		}
+		cb.log("[INIT] Ruang penyimpanan folder backup lengkap mencukupi (>= 750 MiB untuk backup baru unit ini).")
 	case ModeUpdateKeepConfig:
 		if strings.TrimSpace(opts.BackupDir) == "" {
 			return fmt.Errorf("folder backup/checkpoint wajib diisi sebelum Update Firmware")
@@ -528,19 +529,14 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 		return nil
 
 	case ModeFreshInstall:
-		// Separate stock-firmware backup reuse from historical ECC reuse:
-		// only a 10/10 verified Naver factory backup matching live /dev/mtd2ro is reused.
-		receipt, reuseErr := cli.FindReusableFullBackup(opts.BackupDir, cb.log)
-		if reuseErr == nil && receipt != nil {
-			cb.log("[BACKUP] Memakai ulang backup lengkap firmware pabrik terverifikasi milik unit ini (identitas mtd2 cocok): " + receipt.Dir)
-		} else {
-			var berr error
-			receipt, berr = cli.BackupFullNANDComplete(opts.BackupDir, hw, func(stage string, pct int, detail string) { cb.progress(stage, 65+(pct*15)/100, detail) }, cb.log)
-			if berr != nil {
-				return berr
-			}
-			cb.log("Backup lengkap terverifikasi: " + receipt.Dir)
+		// Always capture a fresh 10/10 verified backup of the current unit before
+		// Fresh Install so the live guard and recovery archive reflect its actual state
+		// even when an older factory backup exists in the same folder.
+		receipt, berr := cli.BackupFullNANDComplete(opts.BackupDir, hw, func(stage string, pct int, detail string) { cb.progress(stage, 65+(pct*15)/100, detail) }, cb.log)
+		if berr != nil {
+			return berr
 		}
+		cb.log("Backup lengkap baru terverifikasi: " + receipt.Dir)
 		resolveVerifiedMAC(receipt)
 		if err := cli.FreshInstall(rootfsPath, receipt, opts.UserCfg, func(stage string, pct int, detail string) {
 			cb.progress(stage, 80+(pct*20)/100, detail)
@@ -567,6 +563,10 @@ func Run(ctx context.Context, opts JobOptions, cb Callbacks) error {
 		if err := cli.UpdateFirmware(rootfsPath, checkpoint, vendor, func(stage string, pct int, detail string) {
 			cb.progress(stage, 80+(pct*20)/100, detail)
 		}, cb.log); err != nil {
+			if errors.Is(err, sshflash.ErrAlreadyUpToDate) {
+				cb.log("[UPDATE] Klien sudah terbaru (v1.2.1). Tidak ada berkas yang ditulis dan perangkat tidak di-reboot.")
+				cb.progress("Selesai", 100, "Klien sudah terbaru - tidak ada perubahan ditulis, tidak ada reboot.")
+			}
 			return err
 		}
 		cb.progress("Selesai", 100, "Update firmware selesai! Konfigurasi pengguna tetap utuh.")

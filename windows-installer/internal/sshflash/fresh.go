@@ -129,7 +129,10 @@ func formatLayoutMismatch121(mismatches map[string]string, markers map[string]bo
 		sort.Strings(names)
 		msg += fmt.Sprintf("; penanda Xiaozhi juga ditemukan: %s", strings.Join(names, ", "))
 	}
-	if isSplitUsr && len(markers) == 0 {
+	// A full split layout with a legacy client must reach the universal
+	// scanner even if no inert var entry triggered a second scan.
+	// Only that scanner may accept the client after validating all markers.
+	if isSplitUsr && (len(markers) == 0 || markers["usr/bin/xiaozhi-clova"]) {
 		return &splitDetected{fmt.Errorf("%s", msg)}
 	}
 	return fmt.Errorf("%s", msg)
@@ -187,7 +190,7 @@ func scanLayout(r io.Reader, want map[string]bool, stock, split bool) (map[strin
 			layoutMismatches[n] = classifyLayoutMismatch121(h, target)
 			continue
 		}
-		if stock && (n == "etc/clova-release" || n == "usr/local/bin/clova-xiaozhi-v2" || n == "etc/xiaozhi" || n == "etc/init.d/S99xiaozhi") {
+		if stock && (n == "usr/bin/xiaozhi-clova" || strings.HasPrefix(n, "etc/xiaozhi/") || n == "etc/clova-release" || n == "usr/local/bin/clova-xiaozhi-v2" || n == "etc/xiaozhi" || n == "etc/init.d/S99xiaozhi") {
 			markersSeen[n] = true
 			continue
 		}
@@ -652,8 +655,10 @@ cd /mnt/sys
 for p in etc usr opt var root; do test -d "$p"; test ! -L "$p"; done
 for p in bin lib sbin; do test "$(readlink "$p")" = "usr/$p"; done
 for p in dev proc sys tmp run; do test -d "$p"; test ! -L "$p"; done
-test ! -e etc/clova-release
-test ! -e usr/local/bin/clova-xiaozhi-v2
+for p in usr/bin usr/local usr/local/bin etc/init.d; do test ! -L "$p"; done
+test ! -e etc/clova-release; test ! -L etc/clova-release
+test ! -e usr/local/bin/clova-xiaozhi-v2; test ! -L usr/local/bin/clova-xiaozhi-v2
+for p in usr/bin/xiaozhi-clova etc/xiaozhi etc/init.d/S99xiaozhi; do test ! -e "$p"; test ! -L "$p"; done
 test "$(df -k . | tail -1 | awk '{print $2}')" -gt %d
 rm -rf /mnt/sys/root /mnt/sys/var /mnt/sys/opt /mnt/sys/etc /mnt/sys/usr /mnt/sys/.cg-new /mnt/sys/.cg-old /mnt/sys/.hashes
 sync
@@ -890,8 +895,11 @@ func isVerifiedStockArchive(tarPath string) bool {
 		return false
 	}
 	defer f.Close()
-	_, _, _, _, err = loadFactory(f, p)
-	return err == nil
+	_, _, _, meta, err := loadFactory(f, p)
+	if err != nil {
+		return false
+	}
+	return meta == nil || !meta.isMNIROY
 }
 
 // HasReusableStockBackupCandidate reports offline whether backupRoot holds a

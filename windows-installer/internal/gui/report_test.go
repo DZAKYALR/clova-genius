@@ -2,6 +2,7 @@ package gui
 
 import (
 	"clova-xiaozhi-installer/internal/orchestrator"
+	"clova-xiaozhi-installer/internal/sshflash"
 	"context"
 	"errors"
 	"os"
@@ -78,9 +79,69 @@ func TestReportRotate(t *testing.T) {
 	}
 }
 func TestReportCodes(t *testing.T) {
-	for _, c := range strings.Fields("DF FILE LINK SPACE MOUNT ATTACH DIR CD STALE HASH STAGE") {
+	for _, c := range strings.Fields("SPACE POSTSPACE WRITE ROLLBACK COMMIT SYNC CLEANUP UNMOUNT UPTODATE CHECKPOINT DF FILE LINK HASH STALE ATTACH DIR MOUNT CD STAGE METADATA CAPACITY POSTCAPACITY") {
 		if reason("SSH UPDATE-"+c+" secret") != "UPDATE-"+c {
 			t.Fatal(c)
+		}
+	}
+	if got := reason("x UPDATE-POSTSPACE Sisa 3200 KiB pada mtd1 setelah staging. Perlu lebih dari 3844 KiB sebelum commit secret"); got != "UPDATE-POSTSPACE sisa=3200 KiB batas=3844 KiB" {
+		t.Fatalf("postspace mismatch: %q", got)
+	}
+	d := t.TempDir()
+	r := openReport(d)
+	r.event("UPDATE-CAPACITY tersedia=15476 KiB perlu_awal=15004 KiB sisa_komit_min=3844 KiB staged=10912 KiB meta=496 KiB overhead=620 KiB gc=2976 KiB leb=124 KiB secret=DO_NOT_LEAK")
+	r.event("UPDATE-POSTCAPACITY tersedia=4316 KiB sisa_komit_min=3844 KiB token=DO_NOT_LEAK")
+	r.done(sshflash.ErrAlreadyUpToDate)
+	r.close()
+	raw, err := os.ReadFile(filepath.Join(d, "log.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(raw)
+	if strings.Contains(out, "DO_NOT_LEAK") || strings.Contains(out, "GAGAL") || strings.Contains(out, "SELESAI OK") {
+		t.Fatalf("unexpected leak or status in report: %s", out)
+	}
+	for _, want := range []string{
+		"UPDATE-CAPACITY tersedia=15476 KiB perlu_awal=15004 KiB sisa_komit_min=3844 KiB staged=10912 KiB meta=496 KiB overhead=620 KiB gc=2976 KiB leb=124 KiB",
+		"UPDATE-POSTCAPACITY tersedia=4316 KiB sisa_komit_min=3844 KiB",
+		"UPDATE-UPTODATE",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("report missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestReportUpdateReasonsAndNoLeak(t *testing.T) {
+	cases := []struct {
+		msg  string
+		want string
+	}{
+		{"codec MP3 Windows gagal. Periksa Media Feature Pack", "CODEC"},
+		{"decoder audio tidak tersedia", "CODEC"},
+		{"hasil audio tidak sesuai 48 kHz stereo PCM 16-bit", "CODEC"},
+		{"audio boot unit (legacyTone) tidak valid atau tidak sesuai profil", "CODEC"},
+		{"SHA256 delta salah", "DELTA"},
+		{"open C:\\Users\\alice\\client-v1.2.1.delta: missing", "DELTA"},
+		{"SHA256 hasil rakit v1.0 tidak termasuk target yang diizinkan (deadbeef)", "TARGET"},
+		{"SHA256 klien tidak cocok", "TARGET"},
+		{"SHA256 klien target tidak diizinkan", "TARGET"},
+		{"basis klien atau paket tidak kompatibel, update dibatalkan", "BASIS-KLIEN"},
+		{"UPDATE-CHECKPOINT arsip checkpoint tidak aman C:\\Users\\alice", "UPDATE-CHECKPOINT"},
+		{"checkpoint belum memenuhi syarat Tier 4", "CHECKPOINT-TIER4"},
+		{"SHA256 fresh121.gz salah atau berkas hilang untuk migrasi v1.0", "PAKET-FRESH"},
+		{"metadata tidak valid", "METADATA"},
+		{"UPDATE-CAPACITY tersedia=15476 KiB perlu_awal=15004 KiB sisa_komit_min=3844 KiB staged=10912 KiB meta=496 KiB overhead=620 KiB gc=2976 KiB leb=124 KiB secret=X", "UPDATE-CAPACITY tersedia=15476 KiB perlu_awal=15004 KiB sisa_komit_min=3844 KiB staged=10912 KiB meta=496 KiB overhead=620 KiB gc=2976 KiB leb=124 KiB"},
+		{"UPDATE-POSTCAPACITY tersedia=4316 KiB sisa_komit_min=3844 KiB secret=X", "UPDATE-POSTCAPACITY tersedia=4316 KiB sisa_komit_min=3844 KiB"},
+		{"Gagal membaca kapasitas UBIFS", "KAPASITAS"},
+	}
+	for _, tc := range cases {
+		got := reason(tc.msg)
+		if got != tc.want {
+			t.Errorf("reason(%q) = %q, want %q", tc.msg, got, tc.want)
+		}
+		if strings.Contains(got, "alice") || strings.Contains(got, "secret") || strings.Contains(got, "deadbeef") {
+			t.Errorf("reason(%q) leaked raw detail: %q", tc.msg, got)
 		}
 	}
 }

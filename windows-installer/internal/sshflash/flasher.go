@@ -1223,6 +1223,7 @@ fi
 		logFn("[BACKUP] Verifikasi integritas SHA256 backup LULUS 100%!")
 	}
 	return &BackupReceipt{
+		owner:               c,
 		Dir:                 outDir,
 		Verified:            true,
 		HasRawRO:            includeRawRO,

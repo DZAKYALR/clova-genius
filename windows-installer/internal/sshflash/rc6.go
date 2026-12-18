@@ -105,14 +105,19 @@ var (
 type splitDetected struct{ error }
 
 type universalMeta struct {
-	splitRoot       bool
-	hasWorkdir      bool
-	needWorkdirALSA bool
-	glibcVer        string
-	ldSource        string
-	libcSource      string
-	alsaConfSource  string
-	label           string
+	splitRoot           bool
+	hasWorkdir          bool
+	needWorkdirALSA     bool
+	isMNIROY            bool
+	mniroyClientSHA     string
+	mniroySupervisorSHA string
+	hasEtcXiaozhi       bool
+
+	glibcVer       string
+	ldSource       string
+	libcSource     string
+	alsaConfSource string
+	label          string
 }
 
 func candidatePathsForDest(dest string) []string {
@@ -179,7 +184,12 @@ func loadFactory(f *os.File, base profile121) (profile121, map[string][]byte, st
 		e = derr
 	} else {
 		_, isSplit := e.(*splitDetected)
-		if !isSplit && isFatalFactoryErr(e) {
+		// Allow loadUniversalFactory to re-scan with validateCheckpointEntryPath so
+		// inert var/ backslash basenames and MNIROY markers are handled strictly
+		// without weakening any traversal, duplicate, alias, or Genius marker guard.
+		isUnsafe := strings.Contains(e.Error(), "arsip tidak aman atau ganda")
+		isXiaozhi := strings.Contains(e.Error(), "Xiaozhi sudah terpasang") || strings.Contains(e.Error(), "penanda Xiaozhi")
+		if !isSplit && !isUnsafe && !isXiaozhi && isFatalFactoryErr(e) {
 			return base, nil, "", nil, e
 		}
 		msg := e.Error()
@@ -247,6 +257,14 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 	privateTLS := map[string]resolvedCandidate{}
 	glibcFound := map[string]map[string]resolvedCandidate{}
 	hasWorkdir := false
+	seenNorm := map[string]bool{}
+	seenFoldAll := map[string]bool{}
+	seenFoldBS := map[string]bool{}
+	entryTypes := map[string]byte{}
+	var checkParents []string
+	var mniroyClient []byte
+	var mniroySupervisor []byte
+	var hasEtcXiaozhi, etcXiaozhiIsDir, hasConfigChild bool
 	var scanErr error
 
 	for i := 0; ; i++ {
@@ -258,17 +276,67 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 			scanErr = e
 			break
 		}
-		n := strings.TrimPrefix(h.Name, "./")
-		n = strings.TrimSuffix(n, "/")
-		if n == "" || n == "." {
+		if i > maxArchiveFiles {
+			return base, nil, "", nil, fmt.Errorf("arsip tidak aman atau ganda")
+		}
+		n, normAlias, hasBS, skip, perr := validateCheckpointEntryPath(h.Name, h.Typeflag)
+		if perr != nil {
+			return base, nil, "", nil, fmt.Errorf("arsip tidak aman atau ganda")
+		}
+		if skip {
 			continue
 		}
-		if i > maxArchiveFiles || path.Clean(n) != n || strings.HasPrefix(n, "/") || strings.HasPrefix(n, "../") || n == ".." || strings.ContainsAny(n, "\\\r\n") || seen[n] {
+		if seen[n] {
+			return base, nil, "", nil, fmt.Errorf("arsip tidak aman atau ganda")
+		}
+		fold := strings.ToLower(normAlias)
+		if seenNorm[normAlias] || (hasBS && seenFoldAll[fold]) || seenFoldBS[fold] {
 			return base, nil, "", nil, fmt.Errorf("arsip tidak aman atau ganda")
 		}
 		seen[n] = true
+		seenNorm[normAlias] = true
+		seenFoldAll[fold] = true
+		if hasBS {
+			if h.Size < 0 || h.Size > maxArchiveBytes {
+				return base, nil, "", nil, fmt.Errorf("arsip tidak aman atau ganda")
+			}
+			seenFoldBS[fold] = true
+			checkParents = append(checkParents, parentDirs(n)...)
+			checkParents = append(checkParents, parentDirs(normAlias)...)
+			// Inert regular file under var/ is skipped without reading or extracting.
+			continue
+		}
+		entryTypes[n] = h.Typeflag
 		if strings.HasPrefix(n, "system/workdir/") || n == "system/workdir" {
 			hasWorkdir = true
+		}
+		if n == "usr/bin/xiaozhi-clova" {
+			markers[n] = true
+		}
+		if strings.HasPrefix(n, "etc/xiaozhi/") {
+			hasConfigChild = true
+			markers["etc/xiaozhi"] = true
+		}
+		if n == "usr/bin/xiaozhi-clova" && h.Typeflag == tar.TypeReg && h.Size > 0 && h.Size <= maxCandidateSize {
+			body, rerr := io.ReadAll(tr)
+			if rerr != nil {
+				return base, nil, "", nil, rerr
+			}
+			mniroyClient = body
+			continue
+		}
+		if n == "etc/xiaozhi" {
+			hasEtcXiaozhi = true
+			etcXiaozhiIsDir = (h.Typeflag == tar.TypeDir)
+		}
+		if n == "etc/init.d/S99xiaozhi" && h.Typeflag == tar.TypeReg && h.Size > 0 && h.Size <= 64<<10 {
+			body, rerr := io.ReadAll(tr)
+			if rerr != nil {
+				return base, nil, "", nil, rerr
+			}
+			mniroySupervisor = body
+			markers[n] = true
+			continue
 		}
 		if _, isRoot := layoutExpected[n]; isRoot {
 			rootEntries[n] = struct {
@@ -378,11 +446,35 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 		return base, nil, "", nil, fmt.Errorf("%s", msg)
 	}
 	splitRoot := splitCount == 3
+	isMNIROY := false
 	if len(markers) > 0 {
-		if splitRoot {
-			return base, nil, "", nil, fmt.Errorf("struktur pabrik tidak cocok: bin=dir, lib=dir, sbin=dir (diharapkan symlink merged-usr ke usr/<nama>); penanda Xiaozhi juga ditemukan: %s", strings.Join(sortedBoolKeys(markers), ", "))
+		// Never bypass Genius markers (etc/clova-release, usr/local/bin/clova-xiaozhi-v2).
+		hasGeniusMarker := markers["etc/clova-release"] || markers["usr/local/bin/clova-xiaozhi-v2"]
+		if !hasGeniusMarker && isValidMNIROYEvidence(mniroyClient, mniroySupervisor) {
+			if hasEtcXiaozhi && !etcXiaozhiIsDir {
+				return base, nil, "", nil, fmt.Errorf("MNIROY: direktori konfigurasi tidak aman")
+			}
+			for _, n := range []string{"usr/bin/xiaozhi-clova", "etc/init.d/S99xiaozhi"} {
+				checkParents = append(checkParents, parentDirs(n)...)
+			}
+			isMNIROY = true
+		} else {
+			if splitRoot {
+				return base, nil, "", nil, fmt.Errorf("struktur pabrik tidak cocok: bin=dir, lib=dir, sbin=dir (diharapkan symlink merged-usr ke usr/<nama>); penanda Xiaozhi juga ditemukan: %s", strings.Join(sortedBoolKeys(markers), ", "))
+			}
+			return base, nil, "", nil, fmt.Errorf("Xiaozhi sudah terpasang. Gunakan Update Firmware")
 		}
-		return base, nil, "", nil, fmt.Errorf("Xiaozhi sudah terpasang. Gunakan Update Firmware")
+	}
+	checkParents = append(checkParents, "etc", "etc/init.d", "usr", "usr/local", "usr/local/bin", "usr/bin")
+	checkedParents := map[string]bool{}
+	for _, parent := range checkParents {
+		if checkedParents[parent] {
+			continue
+		}
+		checkedParents[parent] = true
+		if tf, exists := entryTypes[parent]; exists && tf != tar.TypeDir {
+			return base, nil, "", nil, fmt.Errorf("arsip tidak aman atau ganda")
+		}
 	}
 
 	if len(privateTLS) > 0 {
@@ -518,6 +610,9 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 	if splitRoot && usedWorkdir {
 		label = fmt.Sprintf("split-usr / workdir / armhf %s", glibcVer)
 	}
+	if isMNIROY {
+		label = fmt.Sprintf("MNIROY / %s", label)
+	}
 	p.Rev[label] = revMap
 	libasoundData := origin[p.F["usr/lib/libasound.so.2.0.0"].S]
 	needWorkdirALSA := usedWorkdirALSA || bytes.Contains(libasoundData, []byte("/system/workdir/lib/alsa"))
@@ -525,11 +620,26 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 		splitRoot:       splitRoot,
 		hasWorkdir:      hasWorkdir || usedWorkdir,
 		needWorkdirALSA: needWorkdirALSA,
-		glibcVer:        glibcVer,
-		ldSource:        glibcFound[glibcVer]["ld"].src,
-		libcSource:      glibcFound[glibcVer]["libc"].src,
-		alsaConfSource:  resolved["usr/lib/alsa/alsa.conf"].src,
-		label:           label,
+		isMNIROY:        isMNIROY,
+		mniroyClientSHA: func() string {
+			if isMNIROY {
+				return digest121(mniroyClient)
+			}
+			return ""
+		}(),
+		mniroySupervisorSHA: func() string {
+			if isMNIROY {
+				return digest121(mniroySupervisor)
+			}
+			return ""
+		}(),
+		hasEtcXiaozhi: hasEtcXiaozhi || hasConfigChild,
+
+		glibcVer:       glibcVer,
+		ldSource:       glibcFound[glibcVer]["ld"].src,
+		libcSource:     glibcFound[glibcVer]["libc"].src,
+		alsaConfSource: resolved["usr/lib/alsa/alsa.conf"].src,
+		label:          label,
 	}
 	return p, origin, label, meta, nil
 }
@@ -1021,6 +1131,23 @@ func (m *image121) preparation() string {
 		extraDirs = "\nfor p in system system/workdir; do test -d \"$p\"; test ! -L \"$p\"; done"
 		extraWipe = " /mnt/sys/system/workdir"
 	}
+	markerGuard := `for p in etc/init.d usr/bin usr/local usr/local/bin; do test ! -L "$p"; done
+for p in usr/bin/xiaozhi-clova etc/clova-release etc/xiaozhi etc/init.d/S99xiaozhi usr/local/bin/clova-xiaozhi-v2; do test ! -e "$p"; test ! -L "$p"; done`
+	if m.meta.isMNIROY {
+		xiaozhiGuard := `test ! -e etc/xiaozhi; test ! -L etc/xiaozhi`
+		if m.meta.hasEtcXiaozhi {
+			xiaozhiGuard = `test -d etc/xiaozhi; test ! -L etc/xiaozhi`
+		}
+		markerGuard = fmt.Sprintf(`for p in usr/local usr/local/bin; do test ! -L "$p"; done
+for p in usr/bin etc/init.d; do test -d "$p"; test ! -L "$p"; done
+test ! -e etc/clova-release; test ! -L etc/clova-release
+test ! -e usr/local/bin/clova-xiaozhi-v2; test ! -L usr/local/bin/clova-xiaozhi-v2
+%s
+test -f usr/bin/xiaozhi-clova; test ! -L usr/bin/xiaozhi-clova
+test -f etc/init.d/S99xiaozhi; test ! -L etc/init.d/S99xiaozhi
+echo '%s  usr/bin/xiaozhi-clova' | sha256sum -c -
+echo '%s  etc/init.d/S99xiaozhi' | sha256sum -c -`, xiaozhiGuard, m.meta.mniroyClientSHA, m.meta.mniroySupervisorSHA)
+	}
 	checkFiles := []string{m.meta.ldSource, m.meta.libcSource, m.meta.alsaConfSource}
 	sort.Strings(checkFiles)
 	extraFiles := fmt.Sprintf("\nfor p in %s; do test -f \"$p\"; test ! -L \"$p\"; done", strings.Join(checkFiles, " "))
@@ -1033,14 +1160,14 @@ mount -t ubifs /dev/ubi0_0 /mnt/sys
 cd /mnt/sys
 for p in etc usr opt var root dev proc sys tmp run; do test -d "$p"; test ! -L "$p"; done
 %s%s%s
-for p in etc/clova-release etc/xiaozhi etc/init.d/S99xiaozhi usr/local/bin/clova-xiaozhi-v2; do test ! -e "$p"; test ! -L "$p"; done
+%s
 test "$(df -k . | tail -1 | awk '{print $2}')" -gt %d
 rm -rf /mnt/sys/root /mnt/sys/var /mnt/sys/opt /mnt/sys/etc /mnt/sys/usr%s /mnt/sys/.cg-new /mnt/sys/.cg-old /mnt/sys/.hashes%s
 sync
 for p in bin lib sbin; do test "$(readlink "$p")" = "usr/$p"; done
 for p in dev proc sys tmp run; do test -d "$p"; test ! -L "$p"; done
 test "$(df -k . | tail -1 | awk '{print $4}')" -gt %d
-`, rootPre, extraDirs, extraFiles, need, extraWipe, convertSplit, need)
+`, rootPre, extraDirs, extraFiles, markerGuard, need, extraWipe, convertSplit, need)
 }
 
 func (m *image121) verification() string {
@@ -1059,4 +1186,18 @@ test -x sbin/init
 		extra += "test -r system/workdir/lib/alsa/alsa.conf\n"
 	}
 	return strings.Replace(verifyFresh, "rm -f .hashes", extra+"rm -f .hashes", 1)
+}
+
+// Structural evidence only. Never run the old supervisor or import it.
+func isValidMNIROYEvidence(client, supervisor []byte) bool {
+	if len(client) == 0 || validateClientELF(client) != nil || !bytes.HasPrefix(supervisor, []byte("#!/bin/sh\n")) || bytes.Contains(supervisor, []byte("clova-xiaozhi-v2")) {
+		return false
+	}
+	for _, line := range strings.Split(string(supervisor), "\n") {
+		code, _, _ := strings.Cut(line, "#")
+		if strings.Contains(code, "/usr/bin/xiaozhi-clova") {
+			return true
+		}
+	}
+	return false
 }

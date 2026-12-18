@@ -36,8 +36,8 @@ func TestRC54MTD3MACExtractionStrictRules(t *testing.T) {
 			"Firmware up: op_mode=0x0005, MAC=d4:12:43:00:00:02\n" +
 			"Name:Broadcom Bluetooth Device Bdaddr d4:12:43:00:00:03\n" +
 			"<bd_addr>D4:12:43:00:00:03</bd_addr>\n" +
-			"Connecting with 1c:a5:32:00:00:61 ssid \"Router\"\n" +
-			"usb0: HOST MAC 4a:8d:d6:00:00:d7\n" +
+			"Connecting with 1c:a5:32:d2:cf:61 ssid \"Router\"\n" +
+			"usb0: HOST MAC 4a:8d:d6:99:ac:d7\n" +
 			`"modelName":"NL-S300KRL","serial":"10000002","MacAddr":"D4:12:43:00:00:02"` + "\n",
 	)
 	mac, src, err := ExtractWiFiMACFromMTD3Data(mtd2, mixedMTD3)

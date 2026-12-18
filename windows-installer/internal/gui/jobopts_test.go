@@ -81,7 +81,7 @@ func TestSessionLANTargetNeverPicksWrongClova(t *testing.T) {
 
 
 func TestSessionLANTargetEffectiveTargetMAC(t *testing.T) {
-	if got := (SessionLANTarget{Active: true, MAC: "2A-3B-4C-00-00-7F"}).EffectiveTargetMAC("c0:84:7d:00:00:01"); got != "2a:3b:4c:00:00:7f" {
+	if got := (SessionLANTarget{Active: true, MAC: "2A-3B-4C-5D-6E-7F"}).EffectiveTargetMAC("c0:84:7d:00:00:01"); got != "2a:3b:4c:5d:6e:7f" {
 		t.Fatalf("active USB target MAC must win over remembered MAC: got %q", got)
 	}
 	if got := (SessionLANTarget{Active: true, MAC: ""}).EffectiveTargetMAC("c0:84:7d:00:00:01"); got != "" {

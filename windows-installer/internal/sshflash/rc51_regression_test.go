@@ -120,7 +120,7 @@ func TestResolveRestoreBackupDirHandlesParentSubfolderAndAmbiguity(t *testing.T)
 }
 
 func TestNormalizeRealWiFiMACAndProbeRejectsVirtualRNDIS(t *testing.T) {
-	for _, good := range []string{"d4:12:43:00:00:02", "C0-84-7D-00-00-33", "  d4:12:43:00:00:cc\n"} {
+	for _, good := range []string{"d4:12:43:00:00:02", "C0-84-7D-11-22-33", "  d4:12:43:aa:bb:cc\n"} {
 		if got := NormalizeRealWiFiMAC(good); got == "" {
 			t.Fatalf("valid hardware MAC %q rejected", good)
 		}

@@ -476,7 +476,7 @@ func (ui *installerUI) createControls() {
 	// Section 2: Mode Operasi
 	ui.addCtrl(0, "BUTTON", " 2. Pilih Mode Operasi ", bsGroupBox, 16, 154, 762, 158, 0, ui.hFont)
 	ui.radTestRAM = ui.addCtrl(0, "BUTTON", "Test RAM Boot Only — Uji WinUSB + RNDIS + SSH + Hardware AXG (TANPA menulis NAND)", bsAutoRadioButton|wsGroup|wsTabStop, 30, 176, 735, 20, idRadTestRAM, ui.hFont)
-	ui.radFresh = ui.addCtrl(0, "BUTTON", "Fresh Install (firmware pabrik saja, backup lengkap otomatis + validasi unit)", bsAutoRadioButton|wsTabStop, 30, 198, 735, 20, idRadFresh, ui.hFont)
+	ui.radFresh = ui.addCtrl(0, "BUTTON", "Fresh Install (firmware pabrik atau MNIROY Xiaozhi, backup baru otomatis + validasi unit)", bsAutoRadioButton|wsTabStop, 30, 198, 735, 20, idRadFresh, ui.hFont)
 	ui.radUpdate = ui.addCtrl(0, "BUTTON", "Update Firmware (Checkpoint Wajib Firmware && Config + Update mtd1, Pengaturan Utuh)", bsAutoRadioButton|wsTabStop, 30, 220, 735, 20, idRadUpdate, ui.hFont)
 	ui.radConfig = ui.addCtrl(0, "BUTTON", "Konfigurasi Wi-Fi, Xiaozhi && Integrasi Opsional Saja (Tanpa reflash firmware)", bsAutoRadioButton|wsTabStop, 30, 242, 735, 20, idRadConfig, ui.hFont)
 	ui.radSSH = ui.addCtrl(0, "BUTTON", "Configure SSH Access (tambah/ganti/cabut kunci SSH via USB RAM — tanpa reflash, tanpa mengubah Wi-Fi/Xiaozhi)", bsAutoRadioButton|wsTabStop, 30, 264, 735, 20, idRadSSH, ui.hFont)
@@ -743,6 +743,13 @@ func (ui *installerUI) flushEvents() {
 				procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16("Diblokir — audit NAND perlu backup historis."))))
 				procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(nandErr.Guidance()))),
 					uintptr(unsafe.Pointer(u16("Operasi tulis diblokir oleh proteksi ECC NAND"))), mbOK|mbIconWarn)
+			case errors.Is(ev.doneErr, sshflash.ErrAlreadyUpToDate):
+				ui.appendLogLocal("[UPDATE] Klien sudah terbaru (v1.2.1). Tidak ada berkas yang ditulis dan perangkat tidak di-reboot.")
+				procSendMessageW.Call(ui.progBar, pbmSetPos, 100, 0)
+				procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16("Klien sudah terbaru - tidak ada perubahan ditulis, tidak ada reboot."))))
+				procMessageBoxW.Call(ui.hwnd,
+					uintptr(unsafe.Pointer(u16("Klien Xiaozhi pada perangkat ini sudah menggunakan versi terbaru (v1.2.1).\n\nTidak ada berkas yang ditulis dan perangkat tidak di-reboot.\n\n"+ui.report.hint()))),
+					uintptr(unsafe.Pointer(u16("Update Firmware - Sudah Terbaru"))), mbOK|mbIconInfo)
 			case ev.doneErr != nil:
 				ui.appendLogLocal("ERROR: " + ev.doneErr.Error())
 				procSetWindowTextW.Call(ui.lblProgress, uintptr(unsafe.Pointer(u16("Gagal — lihat detail pada log instalasi."))))
@@ -1002,6 +1009,9 @@ func (ui *installerUI) startJob(mode orchestrator.OperationMode) {
 		msg := "Lanjutkan proses penulisan partisi mtd1 ('system')?\n\n" +
 			"• Bootloader & partisi mtd0/mtd2/mtd3 TIDAK disentuh.\n" +
 			"• Jangan cabut kabel USB sampai proses mencapai 100% dan Clova reboot."
+		if mode == orchestrator.ModeFreshInstall {
+			msg = "Fresh Install mengganti sistem lama. Wi-Fi, aktivasi, kunci SSH dan pengaturan sebelumnya dapat hilang. Siapkan akun dan akses Wi-Fi. Untuk mempertahankan konfigurasi Clova Genius, gunakan Update Firmware.\n\n" + msg
+		}
 		ans, _, _ := procMessageBoxW.Call(ui.hwnd,
 			uintptr(unsafe.Pointer(u16(msg))),
 			uintptr(unsafe.Pointer(u16("Konfirmasi Penulisan Firmware"))),
@@ -1157,7 +1167,7 @@ func (ui *installerUI) showSuccessDialog(ev uiEvent) {
 	case orchestrator.ModeBackupOnly:
 		msg = "Verifikasi Hardware & Backup Original BERHASIL!\n\nSimpan folder backup beserta SHA256SUMS.txt di tempat yang aman."
 	case orchestrator.ModeTestRAMBootOnly:
-		msg = "Test RAM Boot Only BERHASIL 100%!\n\n• WinUSB Bulk Transfer: OK\n• USB RNDIS & SSH 192.168.77.1:22: OK\n• Hardware AXG & layout mtd0..3: TERVERIFIKASI\n• Audit O_RDONLY mtd0..3: OK (0 byte ditulis ke NAND)\n\nPilih Fresh Install untuk firmware pabrik atau Update Firmware untuk Xiaozhi."
+		msg = "Test RAM Boot Only BERHASIL 100%!\n\n• WinUSB Bulk Transfer: OK\n• USB RNDIS & SSH 192.168.77.1:22: OK\n• Hardware AXG & layout mtd0..3: TERVERIFIKASI\n• Audit O_RDONLY mtd0..3: OK (0 byte ditulis ke NAND)\n\nPilih Fresh Install untuk mengganti firmware pabrik atau MNIROY Xiaozhi, atau Update Firmware untuk migrasi klien v1.2.1."
 	}
 	procMessageBoxW.Call(ui.hwnd, uintptr(unsafe.Pointer(u16(msg))),
 		uintptr(unsafe.Pointer(u16("Proses Selesai"))), mbOK|mbIconInfo)

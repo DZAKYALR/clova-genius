@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -140,8 +142,19 @@ func main() {
 		Log:      func(msg string) { fmt.Println(msg) },
 		Progress: func(stage string, pct int, detail string) { fmt.Printf("[%s] %3d%% %s\n", stage, pct, detail) },
 	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "GAGAL: %v\n", err)
-		os.Exit(1)
+	if code := cliExitCode(err, os.Stdout, os.Stderr); code != 0 {
+		os.Exit(code)
 	}
+}
+
+func cliExitCode(err error, stdout, stderr io.Writer) int {
+	if err == nil {
+		return 0
+	}
+	if errors.Is(err, sshflash.ErrAlreadyUpToDate) {
+		fmt.Fprintln(stdout, "SELESAI: Klien sudah terbaru (v1.2.1). Tidak ada berkas yang ditulis dan perangkat tidak di-reboot.")
+		return 0
+	}
+	fmt.Fprintf(stderr, "GAGAL: %v\n", err)
+	return 1
 }

@@ -699,7 +699,7 @@ func TestRC6PinnedDigestsAliasesAndMergedFallback(t *testing.T) {
 
 	// 5. Negative: mixed known merged-usr revision (1.2040.70 with wpa_cli from 1.2019.62) STILL rejected!
 	t.Run("mixed_known_merged_revision_rejected", func(t *testing.T) {
-		rev19 := os.Getenv("CG_STOCK_2019_TAR")
+		rev19 := "/mnt/d/ESP-PROJECTS/Clova-Speaker/mtd1-system-backup.tar.gz"
 		var wpa19 []byte
 		rewriteTarGz(t, rev19, func(n string, h *tar.Header, b []byte) (bool, string, *tar.Header, []byte) {
 			if n == "usr/sbin/wpa_cli" {

@@ -11,14 +11,14 @@ func TestParseARPTableWindowsAndLinux(t *testing.T) {
 Interface: 192.168.1.11 --- 0x10
   Internet Address      Physical Address      Type
   192.168.1.1           00-11-22-33-44-55     dynamic
-  192.168.1.100          c0-84-7d-00-00-33     dynamic
-  192.168.1.45          c0-84-7d-00-00-cc     dynamic
+  192.168.1.100          c0-84-7d-11-22-33     dynamic
+  192.168.1.45          c0-84-7d-aa-bb-cc     dynamic
 `
 	m := ParseARPTable(winARP)
-	if m["192.168.1.100"] != "c0:84:7d:00:00:33" {
+	if m["192.168.1.100"] != "c0:84:7d:11:22:33" {
 		t.Fatalf("failed to parse Windows ARP entry: %+v", m)
 	}
-	if m["192.168.1.45"] != "c0:84:7d:00:00:cc" {
+	if m["192.168.1.45"] != "c0:84:7d:aa:bb:cc" {
 		t.Fatalf("failed to parse Clova #2 ARP entry: %+v", m)
 	}
 }
@@ -40,13 +40,13 @@ R=0 G=200 B=0
 {
   "code": "402876",
   "message": "xiaozhi.me\n402876",
-  "device_id": "d4:12:43:00:00:33",
+  "device_id": "d4:12:43:11:22:33",
   "client_id": "11111111-2222-4333-8444-555555555555"
 }
 @@CLOVA_SEC:CFG_JSON@@
 {"ota_url":"https://api.tenclass.net/xiaozhi/ota/"}
 @@CLOVA_SEC:ID@@
-device_id=d4:12:43:00:00:33
+device_id=d4:12:43:11:22:33
 client_id=11111111-2222-4333-8444-555555555555
 @@CLOVA_SEC:PS@@
  1234 root /usr/local/bin/clova-xiaozhi-v2 -iface wlan0
@@ -62,8 +62,8 @@ client_id=11111111-2222-4333-8444-555555555555
 	if st.Activation.Code != "402876" {
 		t.Fatalf("expected activation code 402876, got %q", st.Activation.Code)
 	}
-	if st.Activation.DeviceID != "d4:12:43:00:00:33" {
-		t.Fatalf("expected device_id d4:12:43:00:00:33, got %q", st.Activation.DeviceID)
+	if st.Activation.DeviceID != "d4:12:43:11:22:33" {
+		t.Fatalf("expected device_id d4:12:43:11:22:33, got %q", st.Activation.DeviceID)
 	}
 	if !strings.Contains(st.SNTPStatus, "SNTP time.cloudflare.com") {
 		t.Fatalf("unexpected SNTP status: %q", st.SNTPStatus)
@@ -193,8 +193,8 @@ func TestScanLANForTargetActiveARPWithoutSSHOrHardcodedOUI(t *testing.T) {
 		probeSSHPortFunc = origSSH
 	}()
 
-	const targetMAC = "2a:3b:4c:00:00:7f"
-	const otherClovaMAC = "c0:84:7d:00:00:22"
+	const targetMAC = "2a:3b:4c:5d:6e:7f"
+	const otherClovaMAC = "c0:84:7d:04:1d:22"
 	localLANPrefixesFunc = func() []string { return []string{"192.168.1."} }
 	resolveSubnetARPFunc = func(ctx context.Context, prefixes []string) (map[string]string, error) {
 		return map[string]string{

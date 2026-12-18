@@ -41,27 +41,39 @@ type tarMember struct {
 	link string
 }
 
-// TestTier4CheckpointGate121 pins the Update Firmware gate to its exact input
-// set: the checkpoint tar must carry the three vendor-tree files the boot chain
-// reads, the Xiaozhi release marker, the init script and the old client. A
-// factory unit has none of them, which is why it is told to use Fresh Install
-// instead; an archive missing any one of them is refused rather than guessed at.
+// minimalARM64ELF builds a minimal valid ELF64 LE ET_EXEC EM_AARCH64 header
+// for offline checkpoint validation tests.
+func minimalARM64ELF() []byte {
+	b := make([]byte, 64)
+	copy(b[0:4], "\x7fELF")
+	b[4] = 2   // ELFCLASS64
+	b[5] = 1   // ELFDATA2LSB
+	b[6] = 1   // EV_CURRENT
+	b[16] = 2  // ET_EXEC (LE)
+	b[18] = 183 // EM_AARCH64 (LE)
+	b[20] = 1  // EV_CURRENT
+	b[52] = 64 // e_ehsize
+	return b
+}
+
+// TestTier4CheckpointGate121 verifies the RC7 Update Firmware checkpoint gate:
+//   - Fresh RC6 units without the 3 legacy system/workdir vendor files are accepted.
+//   - etc/clova-release, etc/init.d/S99xiaozhi, and a valid ELF client are mandatory.
+//   - Non-ELF clients, symlinks, duplicates, and traversal entries are rejected.
 func TestTier4CheckpointGate121(t *testing.T) {
+	client := minimalARM64ELF()
 	base := []tarMember{
-		{"system/workdir/evn_amlogic.sh", []byte("sh"), ""},
-		{"system/workdir/misc/config", []byte("cfg"), ""},
-		{"system/workdir/lib/alsa/alsa.conf", []byte("alsa"), ""},
-		{"etc/clova-release", []byte("CLOVA_VERSION=\"1.1.0\"\n"), ""},
-		{"etc/init.d/S99xiaozhi", []byte("init"), ""},
-		{"usr/local/bin/clova-xiaozhi-v2", []byte("client"), ""},
+		{"etc/clova-release", []byte("CLOVA_VERSION=\"1.2.1\"\n"), ""},
+		{"etc/init.d/S99xiaozhi", []byte("#!/bin/sh\n"), ""},
+		{"usr/local/bin/clova-xiaozhi-v2", client, ""},
 	}
 	d := t.TempDir()
 	if err := writeTar(t, d, base); err != nil {
 		t.Fatal(err)
 	}
 	old, e := checkpoint121(d)
-	if e != nil || string(old) != "client" {
-		t.Fatalf("complete checkpoint refused: %v", e)
+	if e != nil || !bytes.Equal(old, client) {
+		t.Fatalf("RC6-style checkpoint without legacy vendor files refused: %v", e)
 	}
 	for i := range base {
 		if err := writeTar(t, d, append(append([]tarMember{}, base[:i]...), base[i+1:]...)); err != nil {
@@ -72,6 +84,30 @@ func TestTier4CheckpointGate121(t *testing.T) {
 		} else {
 			t.Logf("without %-38s -> %v", base[i].name, e)
 		}
+	}
+	// Non-ELF client must be refused.
+	badELF := []tarMember{base[0], base[1], {"usr/local/bin/clova-xiaozhi-v2", []byte("not-elf"), ""}}
+	if err := writeTar(t, d, badELF); err != nil {
+		t.Fatal(err)
+	}
+	if _, e := checkpoint121(d); e == nil {
+		t.Fatal("non-ELF client accepted")
+	}
+	// Symlink marker must be refused.
+	symMarker := []tarMember{{"etc/clova-release", nil, "/other"}, base[1], base[2]}
+	if err := writeTar(t, d, symMarker); err != nil {
+		t.Fatal(err)
+	}
+	if _, e := checkpoint121(d); e == nil {
+		t.Fatal("symlinked clova-release accepted")
+	}
+	// Duplicate entry must be refused.
+	dupEntry := append(append([]tarMember{}, base...), tarMember{"etc/clova-release", []byte("dup"), ""})
+	if err := writeTar(t, d, dupEntry); err != nil {
+		t.Fatal(err)
+	}
+	if _, e := checkpoint121(d); e == nil {
+		t.Fatal("duplicate entry accepted")
 	}
 }
 

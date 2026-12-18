@@ -56,7 +56,7 @@ func TestGUILANScanThenStatusCheckWithClosedSSHNeverDialsSSH(t *testing.T) {
 
 	out := RunLANStatusCheck(context.Background(), LANStatusCheckInput{
 		IP:        scanOut.SetLANIP,
-		KeyPath:   `C:\Users\Example\.ssh\id_ed25519`,
+		KeyPath:   `C:\Users\test\.ssh\id_ed25519`,
 		Target:    target,
 		KnownHost: *scanOut.UpdatedKnownHost,
 	}, deps)
@@ -127,7 +127,7 @@ func TestGUIStatusCheckHandlesSSHClosingAfterInitialDiscovery(t *testing.T) {
 	var probeCalled, arpCalled, inspectCalled int
 	out := RunLANStatusCheck(context.Background(), LANStatusCheckInput{
 		IP:        clova.IP,
-		KeyPath:   `C:\Users\Example\.ssh\id_ed25519`,
+		KeyPath:   `C:\Users\test\.ssh\id_ed25519`,
 		Target:    SessionLANTarget{Active: true, MAC: clova.MAC},
 		KnownHost: known,
 	}, LANStatusCheckDeps{
@@ -173,7 +173,7 @@ func TestGUIStatusCheckHandlesSSHClosingMidDialRace(t *testing.T) {
 	probeCalls := 0
 	out := RunLANStatusCheck(context.Background(), LANStatusCheckInput{
 		IP:        clova.IP,
-		KeyPath:   `C:\Users\Example\.ssh\id_ed25519`,
+		KeyPath:   `C:\Users\test\.ssh\id_ed25519`,
 		Target:    SessionLANTarget{Active: true, MAC: clova.MAC},
 		KnownHost: known,
 	}, LANStatusCheckDeps{
@@ -239,7 +239,7 @@ func TestGUIStatusCheckSSHOpenSuccessAndAuthErrorStillWork(t *testing.T) {
 	var rememberedMAC, rememberedIP string
 	okOut := RunLANStatusCheck(context.Background(), LANStatusCheckInput{
 		IP:        clova.IP,
-		KeyPath:   `C:\Users\Example\.ssh\id_ed25519`,
+		KeyPath:   `C:\Users\test\.ssh\id_ed25519`,
 		Target:    SessionLANTarget{Active: true, MAC: clova.MAC},
 		KnownHost: known,
 	}, LANStatusCheckDeps{
@@ -264,7 +264,7 @@ func TestGUIStatusCheckSSHOpenSuccessAndAuthErrorStillWork(t *testing.T) {
 
 	errOut := RunLANStatusCheck(context.Background(), LANStatusCheckInput{
 		IP:        clova.IP,
-		KeyPath:   `C:\Users\Example\.ssh\wrong_key`,
+		KeyPath:   `C:\Users\test\.ssh\wrong_key`,
 		Target:    SessionLANTarget{Active: true, MAC: clova.MAC},
 		KnownHost: known,
 	}, LANStatusCheckDeps{
