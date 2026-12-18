@@ -134,6 +134,12 @@ func TestReportUpdateReasonsAndNoLeak(t *testing.T) {
 		{"UPDATE-CAPACITY tersedia=15476 KiB perlu_awal=15004 KiB sisa_komit_min=3844 KiB staged=10912 KiB meta=496 KiB overhead=620 KiB gc=2976 KiB leb=124 KiB secret=X", "UPDATE-CAPACITY tersedia=15476 KiB perlu_awal=15004 KiB sisa_komit_min=3844 KiB staged=10912 KiB meta=496 KiB overhead=620 KiB gc=2976 KiB leb=124 KiB"},
 		{"UPDATE-POSTCAPACITY tersedia=4316 KiB sisa_komit_min=3844 KiB secret=X", "UPDATE-POSTCAPACITY tersedia=4316 KiB sisa_komit_min=3844 KiB"},
 		{"Gagal membaca kapasitas UBIFS", "KAPASITAS"},
+		{"UPDATE-CHECKPOINT izin eksekusi microWakeWord tidak valid: opt/mww/bin/kws_stdin (mode=0644) alice", "UPDATE-MWW-IZIN"},
+		{"UPDATE-CHECKPOINT microWakeWord tidak lengkap atau tidak valid: opt/mww/lib/libc.so.6 secret", "UPDATE-MWW"},
+		{"UPDATE-CHECKPOINT konfigurasi microWakeWord tidak valid: format JSON wakeword.json rusak", "UPDATE-MWW"},
+		{"Genius: direktori konfigurasi tidak aman C:\\Users\\alice", "BUKTI-GENIUS"},
+		{"audio boot tidak ditemukan dan fragmen audio klien Genius tidak valid: deadbeef", "BUKTI-GENIUS"},
+		{"struktur pabrik tidak cocok: bin=reg", "STRUKTUR-PABRIK"},
 	}
 	for _, tc := range cases {
 		got := reason(tc.msg)

@@ -150,13 +150,20 @@ func reason(msg string) string {
 	if m := postCapRE.FindStringSubmatch(msg); m != nil {
 		return fmt.Sprintf("UPDATE-POSTCAPACITY tersedia=%s KiB sisa_komit_min=%s KiB", m[1], m[2])
 	}
+	s := strings.ToLower(msg)
+	if strings.Contains(s, "izin eksekusi microwakeword") {
+		return "UPDATE-MWW-IZIN"
+	}
+	if strings.Contains(s, "microwakeword") {
+		return "UPDATE-MWW"
+	}
 	for _, code := range strings.Fields("SPACE POSTSPACE CAPACITY POSTCAPACITY WRITE ROLLBACK COMMIT SYNC CLEANUP UNMOUNT UPTODATE CHECKPOINT METADATA DF LINK FILE HASH STALE ATTACH DIR MOUNT CD STAGE") {
 		if strings.Contains(msg, "UPDATE-"+code+" ") || strings.HasSuffix(msg, "UPDATE-"+code) {
 			return "UPDATE-" + code
 		}
 	}
-	s := strings.ToLower(msg)
 	for _, p := range [][2]string{
+		{"genius: direktori konfigurasi", "BUKTI-GENIUS"}, {"fragmen audio klien genius", "BUKTI-GENIUS"}, {"mniroy: direktori konfigurasi", "BUKTI-MNIROY"},
 		{"codec mp3", "CODEC"}, {"decoder audio", "CODEC"}, {"hasil dekode", "CODEC"}, {"hasil audio", "CODEC"}, {"format audio windows", "CODEC"}, {"audio boot unit", "CODEC"},
 		{"target tidak diizinkan", "TARGET"}, {"termasuk target", "TARGET"}, {"sha256 klien tidak cocok", "TARGET"}, {"sha256 klien target", "TARGET"},
 		{"client-v1.2.1.delta", "DELTA"}, {"sha256 delta", "DELTA"}, {"delta salah", "DELTA"},
