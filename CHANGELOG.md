@@ -1,5 +1,13 @@
 # Changelog — Clova Xiaozhi Edition
 
+## Universal RC7.1 (prarilis) - 2026-12-18
+
+- Fresh Install mendukung penggantian MNIROY Xiaozhi yang kompatibel. Pemeriksaan backup, identitas perangkat, NAND, dan ECC tetap berlaku.
+- Update Firmware dipertahankan dari RC7; tidak perlu Fresh Install untuk memperbarui Clova Genius yang kompatibel.
+- Fresh Install lulus uji fisik menurut pemilik proyek. Empat paket MNIROY Xiaozhi lulus uji offline; 177 tes Go dan 44 pemeriksaan sebelum penghapusan lulus.
+- [Panduan instalasi](docs/INSTALL-RC7.1.md) | [Prarilis RC7.1](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc7.1)
+
+
 All notable changes to the Clova ON+ (Amlogic A113X) Xiaozhi firmware, optional integrations, and Windows Installer are documented in this file.
 
 

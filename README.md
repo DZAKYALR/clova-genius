@@ -4,6 +4,23 @@
 
 > **Masuk U-Boot: cabut adaptor, colok kabel USB data, tanpa menahan Mute/Action.** Ikuti [petunjuk USB boot](docs/USB-BOOT-ID.md) jika teks dalam ZIP atau installer berbeda.
 
+## Universal RC7.1 - prarilis komunitas
+
+**Windows 10/11 x64** untuk Clova ON+ NL-S300KRL (Amlogic A113X).
+
+**[Unduh installer RC7.1 (.zip)](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc7.1/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC7.1.zip)** | [Checksum SHA-256](https://github.com/bapul-droid/clova-genius/releases/download/v1.2.1-universal-rc7.1/Clova-Xiaozhi-v1.2.1-Windows-x64-Universal-RC7.1.zip.sha256) | [Catatan rilis](https://github.com/bapul-droid/clova-genius/releases/tag/v1.2.1-universal-rc7.1)
+
+[Panduan instalasi](docs/INSTALL-RC7.1.md) | [Panduan SSH](docs/SSH-GUIDE-ID.md) | [FAQ](FAQ.md)
+
+Gunakan **Update Firmware** untuk instalasi Clova Genius yang kompatibel. Gunakan **Fresh Install** jika beralih dari MNIROY Xiaozhi yang kompatibel; konfigurasi lama tidak dipindahkan otomatis. Fresh Install RC7.1 telah lulus uji fisik menurut pemilik proyek; empat rilis MNIROY Xiaozhi juga lulus uji offline. **Rilis stabil tetap v1.2.**
+
+SHA-256 ZIP RC7.1
+
+    c01f89e8b49fe77edf041c951779ffaa876655361e998a64368c844e2c5ef748
+
+<details>
+<summary>Arsip prarilis RC6.1</summary>
+
 ## Universal RC6.1 - prarilis komunitas
 
 **Windows 10/11 x64** untuk Clova ON+ NL-S300KRL (Amlogic A113X).
@@ -19,6 +36,8 @@ Update Firmware kini menampilkan kode tahap kegagalan dan informasi kapasitas sa
 SHA-256 ZIP RC6.1
 
     add300acfc7ba87b9fa190bc49651232a0ab15198e897007c194142fd1a34182
+
+</details>
 
 <details>
 <summary>RC6 sebelumnya dan hasil uji fisik</summary>
