@@ -65,8 +65,7 @@ pakai pasangan lama yang Anda kuasai atau pilih nama lain.
 
 ## 2. Daftarkan public key lewat USB
 
-1. Tutup Clova (cabut adaptor), sambungkan kabel USB data ke PC, lalu nyalakan Clova sehingga installer
-   menangkap mode RAM Boot. Disarankan menjalankan **Test RAM Boot Only** dulu (tanpa menulis NAND).
+1. Cabut adaptor daya Clova. Saat installer menunggu U-Boot, colokkan kabel USB **data** langsung ke port USB-A PC, tanpa hub. **Tidak perlu menahan Mute/Action atau menyalakan Clova lewat adaptor.** Jika belum terdeteksi, cabut-colok ulang USB saat diminta. Mulai dengan **Test RAM Boot Only** (tanpa menulis NAND).
 2. Pilih mode **Configure SSH Access**. Kolom *SSH Maintenance (Ed25519 .pub)* menjadi aktif.
 3. Klik **Pilih .pub** dan pilih berkas `.pub` (satu baris diawali `ssh-ed25519`). Untuk Linux/Termux, salin
    hanya berkas `.pub` ke PC.

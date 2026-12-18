@@ -64,7 +64,7 @@ Beri frasa sandi kalau mau lebih aman, dan **catat nilai `SHA256:...`** yang mun
 
 ### 2) Daftarkan lewat USB
 
-1. Tutup Clova (cabut adaptor), sambungkan kabel USB data ke PC, lalu nyalakan Clova.
+1. Cabut adaptor daya Clova. Saat installer menunggu U-Boot, colokkan kabel USB **data** langsung ke port USB-A PC, tanpa hub. **Tidak perlu menahan Mute/Action atau menyalakan Clova lewat adaptor.** Jika belum terdeteksi, cabut-colok ulang USB saat diminta.
 2. (Disarankan) jalankan **Test RAM Boot Only** dulu — ini tidak menulis apa pun ke NAND.
 3. Pilih mode **Configure SSH Access**.
 4. Klik **Pilih .pub** → pilih file `clova_ed25519.pub` (satu baris diawali `ssh-ed25519`).

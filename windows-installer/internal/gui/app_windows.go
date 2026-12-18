@@ -567,7 +567,7 @@ func (ui *installerUI) createControls() {
 	ui.appendLogLocal(ui.report.hint())
 	ui.appendLogLocal("Catatan Penting:")
 	ui.appendLogLocal("  1) Gunakan kabel USB-A ke micro-USB/USB-C (hindari kabel USB C-to-C langsung).")
-	ui.appendLogLocal("  2) Masuk mode U-Boot: cabut power Clova, tahan tombol Mute/Action saat mencolok USB ke PC.")
+	ui.appendLogLocal("  2) Masuk mode U-Boot: cabut power Clova, colok kabel USB data langsung ke PC tanpa menekan tombol.")
 	ui.appendLogLocal("  3) Jika driver WinUSB belum terpasang pada 1B8E:C003, klik 'Install Driver USB (WinUSB)'.")
 	ui.appendLogLocal("  4) Bootloader & partisi mtd0/mtd2/mtd3 TIDAK PERNAH disentuh; hanya partisi mtd1 ('system').")
 }
@@ -825,7 +825,7 @@ func (ui *installerUI) showCapturePopup() {
 	}
 	body := "Installer sedang MENUNGGU perangkat Clova (U-Boot 1B8E:C003).\r\n\r\n" +
 		"1. Cabut adaptor daya Clova.\r\n" +
-		"2. Tahan tombol Mute/Action, lalu colokkan kabel USB-A ke PC.\r\n" +
+		"2. Colokkan kabel USB data ke port USB-A PC, tanpa menekan tombol.\r\n" +
 		"3. Lepaskan tombol setelah Clova terdeteksi.\r\n\r\n" +
 		"Jendela ini menutup sendiri begitu U-Boot tertangkap.\r\n" +
 		"Gunakan kabel USB-A ke micro-USB/USB-C — hindari kabel C-to-C.\r\n" +
