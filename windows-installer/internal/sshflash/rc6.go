@@ -111,7 +111,13 @@ type universalMeta struct {
 	isMNIROY            bool
 	mniroyClientSHA     string
 	mniroySupervisorSHA string
+	isGenius            bool
+	geniusClientSHA     string
+	geniusReleaseSHA    string
+	geniusSupervisorSHA string
+	geniusBootPCM       []byte
 	hasEtcXiaozhi       bool
+	etcXiaozhiIsDir     bool
 
 	glibcVer       string
 	ldSource       string
@@ -185,8 +191,8 @@ func loadFactory(f *os.File, base profile121) (profile121, map[string][]byte, st
 	} else {
 		_, isSplit := e.(*splitDetected)
 		// Allow loadUniversalFactory to re-scan with validateCheckpointEntryPath so
-		// inert var/ backslash basenames and MNIROY markers are handled strictly
-		// without weakening any traversal, duplicate, alias, or Genius marker guard.
+		// inert var/ backslash basenames, MNIROY, and Clova Genius evidence are
+		// handled strictly without weakening traversal, duplicate, or alias guards.
 		isUnsafe := strings.Contains(e.Error(), "arsip tidak aman atau ganda")
 		isXiaozhi := strings.Contains(e.Error(), "Xiaozhi sudah terpasang") || strings.Contains(e.Error(), "penanda Xiaozhi")
 		if !isSplit && !isUnsafe && !isXiaozhi && isFatalFactoryErr(e) {
@@ -197,7 +203,7 @@ func loadFactory(f *os.File, base profile121) (profile121, map[string][]byte, st
 			strings.Contains(msg, "unexpected EOF") ||
 			strings.Contains(msg, "tar:") ||
 			strings.Contains(msg, "struktur pabrik tidak dikenal") ||
-			(strings.Contains(msg, "struktur pabrik tidak cocok") && !strings.Contains(msg, "split-usr"))) {
+			(strings.Contains(msg, "struktur pabrik tidak cocok") && !strings.Contains(msg, "split-usr") && !(isXiaozhi && strings.Contains(msg, "bin=dir, lib=dir, sbin=dir")))) {
 			return base, nil, "", nil, e
 		}
 	}
@@ -264,6 +270,9 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 	var checkParents []string
 	var mniroyClient []byte
 	var mniroySupervisor []byte
+	var geniusClient []byte
+	var geniusRelease []byte
+	var hasSupervisorEntry bool
 	var hasEtcXiaozhi, etcXiaozhiIsDir, hasConfigChild bool
 	var scanErr error
 
@@ -329,13 +338,38 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 			hasEtcXiaozhi = true
 			etcXiaozhiIsDir = (h.Typeflag == tar.TypeDir)
 		}
-		if n == "etc/init.d/S99xiaozhi" && h.Typeflag == tar.TypeReg && h.Size > 0 && h.Size <= 64<<10 {
-			body, rerr := io.ReadAll(tr)
-			if rerr != nil {
-				return base, nil, "", nil, rerr
-			}
-			mniroySupervisor = body
+		if n == "etc/clova-release" {
 			markers[n] = true
+			if h.Typeflag == tar.TypeReg && h.Size > 0 && h.Size <= maxReleaseBytes {
+				body, rerr := io.ReadAll(tr)
+				if rerr != nil {
+					return base, nil, "", nil, rerr
+				}
+				geniusRelease = body
+			}
+			continue
+		}
+		if n == "usr/local/bin/clova-xiaozhi-v2" {
+			markers[n] = true
+			if h.Typeflag == tar.TypeReg && h.Size > 0 && h.Size <= maxCandidateSize {
+				body, rerr := io.ReadAll(tr)
+				if rerr != nil {
+					return base, nil, "", nil, rerr
+				}
+				geniusClient = body
+			}
+			continue
+		}
+		if n == "etc/init.d/S99xiaozhi" {
+			hasSupervisorEntry = true
+			markers[n] = true
+			if h.Typeflag == tar.TypeReg && h.Size > 0 && h.Size <= 64<<10 {
+				body, rerr := io.ReadAll(tr)
+				if rerr != nil {
+					return base, nil, "", nil, rerr
+				}
+				mniroySupervisor = body
+			}
 			continue
 		}
 		if _, isRoot := layoutExpected[n]; isRoot {
@@ -447,8 +481,8 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 	}
 	splitRoot := splitCount == 3
 	isMNIROY := false
+	isGenius := false
 	if len(markers) > 0 {
-		// Never bypass Genius markers (etc/clova-release, usr/local/bin/clova-xiaozhi-v2).
 		hasGeniusMarker := markers["etc/clova-release"] || markers["usr/local/bin/clova-xiaozhi-v2"]
 		if !hasGeniusMarker && isValidMNIROYEvidence(mniroyClient, mniroySupervisor) {
 			if hasEtcXiaozhi && !etcXiaozhiIsDir {
@@ -458,6 +492,14 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 				checkParents = append(checkParents, parentDirs(n)...)
 			}
 			isMNIROY = true
+		} else if isValidGeniusEvidence(geniusRelease, geniusClient, hasSupervisorEntry, mniroySupervisor) {
+			if hasEtcXiaozhi && !etcXiaozhiIsDir {
+				return base, nil, "", nil, fmt.Errorf("Genius: direktori konfigurasi tidak aman")
+			}
+			for _, n := range []string{"etc/clova-release", "usr/local/bin/clova-xiaozhi-v2", "etc/init.d/S99xiaozhi"} {
+				checkParents = append(checkParents, parentDirs(n)...)
+			}
+			isGenius = true
 		} else {
 			if splitRoot {
 				return base, nil, "", nil, fmt.Errorf("struktur pabrik tidak cocok: bin=dir, lib=dir, sbin=dir (diharapkan symlink merged-usr ke usr/<nama>); penanda Xiaozhi juga ditemukan: %s", strings.Join(sortedBoolKeys(markers), ", "))
@@ -490,12 +532,20 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 			return base, nil, "", nil, fmt.Errorf("konflik sumber komponen OpenSSL: pasangan sistem tidak lengkap atau ambigu")
 		}
 	}
+	var geniusBootPCM []byte
 	toneCand, ok := resolved[bootSound]
-	if !ok {
+	if ok {
+		if toneCand.hash != base.Tone {
+			return base, nil, "", nil, fmt.Errorf("audio boot tidak sesuai")
+		}
+	} else if isGenius {
+		pcm, ferr := extractGeniusBootPCM(geniusClient, base.Welcome)
+		if ferr != nil {
+			return base, nil, "", nil, fmt.Errorf("audio boot tidak ditemukan (%s atau %s) dan fragmen audio klien Genius tidak valid: %w", bootSound, legacyTone, ferr)
+		}
+		geniusBootPCM = pcm
+	} else {
 		return base, nil, "", nil, fmt.Errorf("audio boot tidak ditemukan (%s atau %s)", bootSound, legacyTone)
-	}
-	if toneCand.hash != base.Tone {
-		return base, nil, "", nil, fmt.Errorf("audio boot tidak sesuai")
 	}
 
 	if len(glibcFound) == 0 {
@@ -529,6 +579,9 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 	var missing []string
 	for logical, req := range logicalRequired {
 		if req {
+			if logical == bootSound && len(geniusBootPCM) == 708936 {
+				continue
+			}
 			if _, exists := resolved[logical]; !exists {
 				missing = append(missing, logical)
 			}
@@ -547,9 +600,14 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 		L:       make(map[string]string, len(base.L)),
 		Rev:     map[string]map[string]string{},
 	}
-	origin := map[string][]byte{bootSound: toneCand.data}
-	revMap := map[string]string{bootSound: toneCand.hash}
-	usedWorkdir := strings.HasPrefix(toneCand.src, "system/workdir/")
+	origin := map[string][]byte{}
+	revMap := map[string]string{}
+	usedWorkdir := false
+	if ok {
+		origin[bootSound] = toneCand.data
+		revMap[bootSound] = toneCand.hash
+		usedWorkdir = strings.HasPrefix(toneCand.src, "system/workdir/")
+	}
 	usedWorkdirALSA := false
 	presentOptional := map[string]bool{}
 
@@ -601,6 +659,26 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 	if err := validateDeviceELFsAndModules(p, origin, glibcVer, presentOptional); err != nil {
 		return base, nil, "", nil, err
 	}
+	if !splitRoot && len(base.Rev) > 1 {
+		revCheck := make(map[string][]byte, len(p.F))
+		complete := true
+		for _, rec := range base.F {
+			if rec.S == "" {
+				continue
+			}
+			if b, exists := origin[rec.S]; exists {
+				revCheck[rec.S] = b
+			} else {
+				complete = false
+				break
+			}
+		}
+		if complete {
+			if _, derr := detectRevision121(base, revCheck); derr != nil && strings.Contains(derr.Error(), "profil firmware campuran") {
+				return base, nil, "", nil, derr
+			}
+		}
+	}
 
 	layoutTag := "merged-usr"
 	if splitRoot {
@@ -612,6 +690,8 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 	}
 	if isMNIROY {
 		label = fmt.Sprintf("MNIROY / %s", label)
+	} else if isGenius {
+		label = fmt.Sprintf("Clova Genius / %s", label)
 	}
 	p.Rev[label] = revMap
 	libasoundData := origin[p.F["usr/lib/libasound.so.2.0.0"].S]
@@ -633,7 +713,28 @@ func loadUniversalFactory(r io.Reader, base profile121) (profile121, map[string]
 			}
 			return ""
 		}(),
-		hasEtcXiaozhi: hasEtcXiaozhi || hasConfigChild,
+		isGenius: isGenius,
+		geniusClientSHA: func() string {
+			if isGenius {
+				return digest121(geniusClient)
+			}
+			return ""
+		}(),
+		geniusReleaseSHA: func() string {
+			if isGenius {
+				return digest121(geniusRelease)
+			}
+			return ""
+		}(),
+		geniusSupervisorSHA: func() string {
+			if isGenius && hasSupervisorEntry {
+				return digest121(mniroySupervisor)
+			}
+			return ""
+		}(),
+		geniusBootPCM:   geniusBootPCM,
+		hasEtcXiaozhi:   hasEtcXiaozhi || hasConfigChild,
+		etcXiaozhiIsDir: !hasEtcXiaozhi || etcXiaozhiIsDir,
 
 		glibcVer:       glibcVer,
 		ldSource:       glibcFound[glibcVer]["ld"].src,
@@ -1147,6 +1248,29 @@ test -f usr/bin/xiaozhi-clova; test ! -L usr/bin/xiaozhi-clova
 test -f etc/init.d/S99xiaozhi; test ! -L etc/init.d/S99xiaozhi
 echo '%s  usr/bin/xiaozhi-clova' | sha256sum -c -
 echo '%s  etc/init.d/S99xiaozhi' | sha256sum -c -`, xiaozhiGuard, m.meta.mniroyClientSHA, m.meta.mniroySupervisorSHA)
+	} else if m.meta.isGenius {
+		xiaozhiGuard := `test ! -e etc/xiaozhi; test ! -L etc/xiaozhi`
+		if m.meta.hasEtcXiaozhi {
+			if !m.meta.etcXiaozhiIsDir {
+				xiaozhiGuard = `false`
+			} else {
+				xiaozhiGuard = `test -d etc/xiaozhi; test ! -L etc/xiaozhi`
+			}
+		}
+		supGuard := `test ! -L etc/init.d; test ! -e etc/init.d/S99xiaozhi; test ! -L etc/init.d/S99xiaozhi`
+		if m.meta.geniusSupervisorSHA != "" {
+			supGuard = fmt.Sprintf(`test -d etc/init.d; test ! -L etc/init.d
+test -f etc/init.d/S99xiaozhi; test ! -L etc/init.d/S99xiaozhi
+echo '%s  etc/init.d/S99xiaozhi' | sha256sum -c -`, m.meta.geniusSupervisorSHA)
+		}
+		markerGuard = fmt.Sprintf(`for p in usr/local usr/local/bin; do test -d "$p"; test ! -L "$p"; done
+test ! -L usr/bin
+test -f etc/clova-release; test ! -L etc/clova-release
+test -f usr/local/bin/clova-xiaozhi-v2; test ! -L usr/local/bin/clova-xiaozhi-v2
+%s
+%s
+echo '%s  etc/clova-release' | sha256sum -c -
+echo '%s  usr/local/bin/clova-xiaozhi-v2' | sha256sum -c -`, xiaozhiGuard, supGuard, m.meta.geniusReleaseSHA, m.meta.geniusClientSHA)
 	}
 	checkFiles := []string{m.meta.ldSource, m.meta.libcSource, m.meta.alsaConfSource}
 	sort.Strings(checkFiles)
@@ -1162,7 +1286,7 @@ for p in etc usr opt var root dev proc sys tmp run; do test -d "$p"; test ! -L "
 %s%s%s
 %s
 test "$(df -k . | tail -1 | awk '{print $2}')" -gt %d
-rm -rf /mnt/sys/root /mnt/sys/var /mnt/sys/opt /mnt/sys/etc /mnt/sys/usr%s /mnt/sys/.cg-new /mnt/sys/.cg-old /mnt/sys/.hashes%s
+rm -rf /mnt/sys/root /mnt/sys/var /mnt/sys/opt /mnt/sys/etc /mnt/sys/usr%s /mnt/sys/.cg-new /mnt/sys/.cg-old /mnt/sys/.hashes /mnt/sys/.update121%s
 sync
 for p in bin lib sbin; do test "$(readlink "$p")" = "usr/$p"; done
 for p in dev proc sys tmp run; do test -d "$p"; test ! -L "$p"; done
@@ -1200,4 +1324,99 @@ func isValidMNIROYEvidence(client, supervisor []byte) bool {
 		}
 	}
 	return false
+}
+
+// isValidGeniusEvidence confirms the archive carries a valid Clova Genius
+// release file, a compatible ARM32/AArch64 ELF clova-xiaozhi-v2 client, and
+// (when present) a valid #!/bin/sh S99xiaozhi supervisor script.
+func isValidGeniusEvidence(release, client []byte, hasSupervisor bool, supervisor []byte) bool {
+	if len(release) == 0 || len(client) == 0 || bytes.IndexByte(release, 0) >= 0 {
+		return false
+	}
+	if !isValidGeniusReleaseMetadata(release) {
+		return false
+	}
+	if validateClientELF(client) != nil {
+		return false
+	}
+	if hasSupervisor {
+		if len(supervisor) == 0 || bytes.IndexByte(supervisor, 0) >= 0 || !hasValidShShebang(supervisor) {
+			return false
+		}
+		// Reject a MNIROY supervisor masquerading alongside Genius markers.
+		if bytes.Contains(supervisor, []byte("/usr/bin/xiaozhi-clova")) && !bytes.Contains(supervisor, []byte("clova-xiaozhi-v2")) {
+			return false
+		}
+	}
+	return true
+}
+
+func extractGeniusBootPCM(client []byte, welcomeSHA string) ([]byte, error) {
+	if off, err := findAudioFragmentOffset(client); err == nil {
+		return append([]byte(nil), client[off:off+audioPCMLen]...), nil
+	}
+	if len(client) != clientTotalLen {
+		return nil, fmt.Errorf("basis klien atau paket tidak kompatibel")
+	}
+	welcome := client[audioSpliceOff+audioPCMLen : audioSpliceOff+audioFragLen]
+	if digest121(welcome) != welcomeSHA {
+		return nil, fmt.Errorf("fragmen audio welcome klien tidak cocok")
+	}
+	delta := make([]byte, 0, deltaLen)
+	delta = append(delta, client[:audioSpliceOff]...)
+	delta = append(delta, client[audioSpliceOff+audioFragLen:]...)
+	if digest121(delta) != deltaSHA {
+		return nil, fmt.Errorf("delta klien tidak cocok")
+	}
+	pcm := client[audioSpliceOff : audioSpliceOff+audioPCMLen]
+	peak := 0
+	for i := 0; i+1 < len(pcm); i += 2 {
+		s := int(int16(binary.LittleEndian.Uint16(pcm[i:])))
+		if s < 0 {
+			s = -s
+		}
+		if s > peak {
+			peak = s
+		}
+	}
+	if peak <= 1000 {
+		return nil, fmt.Errorf("fragmen audio boot klien senyap/tidak valid")
+	}
+	return append([]byte(nil), pcm...), nil
+}
+
+func isValidGeniusReleaseMetadata(b []byte) bool {
+	hasVersion := false
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.TrimSpace(k) == "" {
+			return false
+		}
+		k = strings.TrimSpace(k)
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		if k == "CLOVA_VERSION" && v != "" {
+			hasVersion = true
+		}
+	}
+	return hasVersion
+}
+
+func hasValidShShebang(b []byte) bool {
+	const prefix = "#!/bin/sh"
+	if !bytes.HasPrefix(b, []byte(prefix)) {
+		return false
+	}
+	if len(b) == len(prefix) {
+		return true
+	}
+	switch b[len(prefix)] {
+	case '\n', '\r', ' ', '\t':
+		return true
+	default:
+		return false
+	}
 }

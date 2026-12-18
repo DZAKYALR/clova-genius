@@ -510,9 +510,14 @@ func make121(fw, dir string, cfg UserConfig, decode func([]byte) ([]byte, error)
 	if e != nil || digest121(d) != "a18c08073bba4d2c8cb2ed7691ecf58ea3daa96c676cf3219e182e15d3538bca" {
 		return nil, fmt.Errorf("SHA256 delta salah")
 	}
-	pcm, e := decode(origin[bootSound])
-	if e != nil {
-		return nil, e
+	var pcm []byte
+	if meta != nil && len(meta.geniusBootPCM) == 708936 {
+		pcm = meta.geniusBootPCM
+	} else {
+		pcm, e = decode(origin[bootSound])
+		if e != nil {
+			return nil, e
+		}
 	}
 	if len(pcm) != 708936 || len(local[".welcome"]) != 608372 {
 		return nil, fmt.Errorf("panjang audio salah")
@@ -899,7 +904,7 @@ func isVerifiedStockArchive(tarPath string) bool {
 	if err != nil {
 		return false
 	}
-	return meta == nil || !meta.isMNIROY
+	return meta == nil || (!meta.isMNIROY && !meta.isGenius)
 }
 
 // HasReusableStockBackupCandidate reports offline whether backupRoot holds a
