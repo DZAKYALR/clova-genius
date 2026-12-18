@@ -6,9 +6,11 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"debug/elf"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -350,7 +352,10 @@ func checkpointDetails121(dir string) (checkpointInfo121, error) {
 	seenFoldBS := map[string]bool{}
 	entryTypes := map[string]byte{}
 	entrySizes := map[string]int64{}
+	entryModes := map[string]int64{}
 	entryLinks := map[string]string{}
+	var wakewordJSON, configJSON []byte
+	var hasWakewordJSON, hasConfigJSON bool
 	var checkParents []string
 	var usedTone, hasOptXiaozhi, hasOptMWW bool
 
@@ -405,11 +410,30 @@ func checkpointDetails121(dir string) (checkpointInfo121, error) {
 		}
 		entryTypes[n] = h.Typeflag
 		entrySizes[n] = h.Size
+		entryModes[n] = h.Mode
 		if h.Typeflag == tar.TypeSymlink {
 			entryLinks[n] = h.Linkname
 		}
 
 		switch n {
+		case "etc/xiaozhi/wakeword.json":
+			hasWakewordJSON = true
+			if h.Typeflag == tar.TypeReg && h.Size > 0 && h.Size <= maxReleaseBytes {
+				data, rerr := io.ReadAll(t)
+				if rerr != nil {
+					return info, rerr
+				}
+				wakewordJSON = data
+			}
+		case "etc/xiaozhi/config.json":
+			hasConfigJSON = true
+			if h.Typeflag == tar.TypeReg && h.Size > 0 && h.Size <= 256<<10 {
+				data, rerr := io.ReadAll(t)
+				if rerr != nil {
+					return info, rerr
+				}
+				configJSON = data
+			}
 		case relPath:
 			if h.Typeflag != tar.TypeReg || h.Size <= 0 || h.Size > maxReleaseBytes {
 				return info, fmt.Errorf("UPDATE-CHECKPOINT penanda %s bukan berkas reguler non-kosong", n)
@@ -477,7 +501,7 @@ func checkpointDetails121(dir string) (checkpointInfo121, error) {
 		return info, fmt.Errorf("checkpoint belum memenuhi syarat Tier 4: %w", err)
 	}
 	if seen["etc/inittab"] || hasOptXiaozhi || hasOptMWW {
-		if err := validateCrossLayoutRuntimeDeps(entryTypes, entrySizes, entryLinks); err != nil {
+		if err := validateCrossLayoutRuntimeDeps(entryTypes, entrySizes, entryModes, entryLinks, hasWakewordJSON, wakewordJSON, hasConfigJSON, configJSON); err != nil {
 			return info, err
 		}
 	}
@@ -488,7 +512,16 @@ func checkpointDetails121(dir string) (checkpointInfo121, error) {
 // by target v1.2.1 clients across both split-usr (v1.0/v1.1/v1.2) and merged-usr
 // (Fresh RC6/RC6.1) layouts without requiring obsolete vendor files or optional
 // additions (such as jarvis.tflite or clova-wifi) absent in v1.0.
-func validateCrossLayoutRuntimeDeps(types map[string]byte, sizes map[string]int64, links map[string]string) error {
+func validateCrossLayoutRuntimeDeps(
+	types map[string]byte,
+	sizes map[string]int64,
+	modes map[string]int64,
+	links map[string]string,
+	hasWakewordJSON bool,
+	wakewordJSON []byte,
+	hasConfigJSON bool,
+	configJSON []byte,
+) error {
 	isRegNonEmpty := func(p string) bool {
 		tf, ok := types[p]
 		return ok && tf == tar.TypeReg && sizes[p] > 0
@@ -576,8 +609,16 @@ func validateCrossLayoutRuntimeDeps(types map[string]byte, sizes map[string]int6
 		"opt/xiaozhi/share/alsa/alsa.conf",
 		"opt/xiaozhi/sounds/greet.raw",
 		"opt/xiaozhi/sounds/goodbye.raw",
+		"usr/bin/kws_stdin",
 		"opt/mww/bin/kws_stdin",
 		"opt/mww/lib/ld-linux-aarch64.so.1",
+		"opt/mww/lib/libc.so.6",
+		"opt/mww/lib/libdl.so.2",
+		"opt/mww/lib/libgcc_s.so.1",
+		"opt/mww/lib/libm.so.6",
+		"opt/mww/lib/libpthread.so.0",
+		"opt/mww/lib/librt.so.1",
+		"opt/mww/lib/libstdc++.so.6",
 		"opt/mww/lib/libtensorflowlite_c.so",
 		"opt/mww/model/alexa.tflite",
 		"opt/mww/model/alexa.json",
@@ -586,9 +627,74 @@ func validateCrossLayoutRuntimeDeps(types map[string]byte, sizes map[string]int6
 	}
 	for _, p := range requiredReg {
 		if !isRegNonEmpty(p) {
+			if strings.HasPrefix(p, "opt/mww/") || p == "usr/bin/kws_stdin" {
+				return fmt.Errorf("UPDATE-CHECKPOINT microWakeWord tidak lengkap atau tidak valid: %s", p)
+			}
 			return fmt.Errorf("UPDATE-CHECKPOINT dependensi runtime tidak lengkap atau tidak valid: %s", p)
 		}
 		shellPaths = append(shellPaths, p)
+	}
+
+	// 3b. Executable bits required for microWakeWord & Xiaozhi supervisor.
+	for _, p := range []string{
+		"opt/mww/bin/kws_stdin",
+		"opt/mww/lib/ld-linux-aarch64.so.1",
+		"opt/mww/lib/libc.so.6",
+		"usr/bin/kws_stdin",
+		"etc/init.d/S99xiaozhi",
+	} {
+		if modes[p]&0o111 == 0 {
+			return fmt.Errorf("UPDATE-CHECKPOINT izin eksekusi microWakeWord tidak valid: %s (mode=%#o)", p, modes[p]&0o777)
+		}
+	}
+
+	// 3c. Optional wakeword.json and config.json validation without echoing sensitive values.
+	if hasWakewordJSON {
+		if !isRegNonEmpty("etc/xiaozhi/wakeword.json") || len(wakewordJSON) == 0 {
+			return fmt.Errorf("UPDATE-CHECKPOINT konfigurasi microWakeWord tidak valid: etc/xiaozhi/wakeword.json")
+		}
+		var doc struct {
+			WakeWord string `json:"wake_word"`
+		}
+		if err := json.Unmarshal(wakewordJSON, &doc); err != nil {
+			return fmt.Errorf("UPDATE-CHECKPOINT konfigurasi microWakeWord tidak valid: format JSON wakeword.json rusak")
+		}
+		selected, err := NormalizeWakeWord(doc.WakeWord)
+		if err != nil {
+			return fmt.Errorf("UPDATE-CHECKPOINT konfigurasi microWakeWord tidak valid: model wake word tidak dikenal")
+		}
+		if selected != "" && selected != DefaultWakeWord {
+			for _, ext := range []string{".tflite", ".json"} {
+				mp := "opt/mww/model/" + selected + ext
+				if !isRegNonEmpty(mp) {
+					return fmt.Errorf("UPDATE-CHECKPOINT microWakeWord tidak lengkap atau tidak valid: %s", mp)
+				}
+				shellPaths = append(shellPaths, mp)
+			}
+		}
+		shellPaths = append(shellPaths, "etc/xiaozhi/wakeword.json")
+	}
+	if hasConfigJSON {
+		if !isRegNonEmpty("etc/xiaozhi/config.json") || len(configJSON) == 0 {
+			return fmt.Errorf("UPDATE-CHECKPOINT konfigurasi microWakeWord tidak valid: etc/xiaozhi/config.json")
+		}
+		var rawCfg map[string]any
+		if err := json.Unmarshal(configJSON, &rawCfg); err != nil || rawCfg == nil {
+			return fmt.Errorf("UPDATE-CHECKPOINT konfigurasi microWakeWord tidak valid: format JSON config.json rusak")
+		}
+		if v, ok := rawCfg["wake_cutoff"]; ok && v != nil {
+			f, okNum := v.(float64)
+			if !okNum || math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 || f > 1 {
+				return fmt.Errorf("UPDATE-CHECKPOINT konfigurasi microWakeWord tidak valid: nilai wake_cutoff di luar rentang")
+			}
+		}
+		if v, ok := rawCfg["wake_window"]; ok && v != nil {
+			f, okNum := v.(float64)
+			if !okNum || math.IsNaN(f) || math.IsInf(f, 0) || f < 1 || f > 50 || math.Trunc(f) != f {
+				return fmt.Errorf("UPDATE-CHECKPOINT konfigurasi microWakeWord tidak valid: nilai wake_window di luar rentang")
+			}
+		}
+		shellPaths = append(shellPaths, "etc/xiaozhi/config.json")
 	}
 
 	// 4. Symlink-or-regular audio entries used by target wrappers.

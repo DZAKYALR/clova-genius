@@ -596,7 +596,7 @@ func TestCheckpointCrossLayoutRuntimeDeps(t *testing.T) {
 		var hs []tar.Header
 		bs := map[string][]byte{}
 		addReg := func(n string, body []byte) {
-			hs = append(hs, tar.Header{Name: "./" + n, Typeflag: tar.TypeReg})
+			hs = append(hs, tar.Header{Name: "./" + n, Typeflag: tar.TypeReg, Mode: 0o755})
 			bs["./"+n] = body
 		}
 		addSym := func(n, link string) {
@@ -626,7 +626,11 @@ func TestCheckpointCrossLayoutRuntimeDeps(t *testing.T) {
 			"opt/xiaozhi/bin/aplay", "opt/xiaozhi/bin/pcm2opus", "opt/xiaozhi/bin/opus2pcm",
 			"opt/xiaozhi/lib/libasound.so.2.0.0", "opt/xiaozhi/share/alsa/alsa.conf",
 			"opt/xiaozhi/sounds/greet.raw", "opt/xiaozhi/sounds/goodbye.raw",
-			"opt/mww/bin/kws_stdin", "opt/mww/lib/ld-linux-aarch64.so.1", "opt/mww/lib/libtensorflowlite_c.so",
+			"usr/bin/kws_stdin",
+			"opt/mww/bin/kws_stdin", "opt/mww/lib/ld-linux-aarch64.so.1", "opt/mww/lib/libc.so.6",
+			"opt/mww/lib/libdl.so.2", "opt/mww/lib/libgcc_s.so.1", "opt/mww/lib/libm.so.6",
+			"opt/mww/lib/libpthread.so.0", "opt/mww/lib/librt.so.1", "opt/mww/lib/libstdc++.so.6",
+			"opt/mww/lib/libtensorflowlite_c.so",
 			"opt/mww/model/alexa.tflite", "opt/mww/model/alexa.json",
 			"opt/bt/bin/clova-bt-ctl", "usr/local/bin/clova-led",
 		} {
